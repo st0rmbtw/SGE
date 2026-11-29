@@ -452,7 +452,7 @@ struct VectorShapeDrawData {
     VectorShapeLayerId layer = VectorShapeLayerId::ALL;
     sge::LinearRgba tint = sge::color::WHITE;
     glm::vec2 position{ 0.f, 0.f };
-    glm::vec2 size{ 0.f, 0.f };
+    float scale{ 1.0f };
 };
 
 class VectorShapeBatch : public IBatch {

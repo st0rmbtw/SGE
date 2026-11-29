@@ -1,6 +1,9 @@
 #ifndef SGE_RENDERER_TYPES_HPP_
 #define SGE_RENDERER_TYPES_HPP_
 
+#include <array>
+
+#include <LLGL/Constants.h>
 #include <LLGL/FragmentAttribute.h>
 #include <LLGL/LLGL.h>
 #include <LLGL/PipelineLayout.h>
@@ -34,74 +37,66 @@ struct Vertex {
 struct LineInstance {
     glm::vec2 start;
     glm::vec2 end;
-    glm::vec4 border_radius;
+    glm::vec4 borderRadius;
     float thickness;
-    uint32_t color_packed;
-    uint8_t flags;
+    uint32_t colorPacked;
+    uint32_t opacityFlags; // packed 16-bit opacity + flags
 };
 
 struct SpriteInstance {
     glm::quat rotation;
-    glm::vec4 uv_offset_scale;
+    glm::vec4 uvOffsetScale;
     glm::vec3 position;
     glm::vec2 size;
     glm::vec2 offset;
-    float outline_thickness;
-    uint32_t color_packed;
-    uint32_t outline_color_packed;
+    float outlineThickness;
+    uint32_t colorPacked;
+    uint32_t outlineColorPacked;
+    uint32_t opacities; // packed two 16-bit floats
     uint8_t flags;
 };
 
 struct NinePatchInstance {
     glm::quat rotation;
-    glm::vec4 uv_offset_scale;
+    glm::vec4 uvOffsetScale;
     glm::uvec4 margin;
     glm::vec2 position;
     glm::vec2 offset;
-    glm::vec2 source_size;
-    glm::vec2 output_size;
-    uint32_t color_packed;
-    uint8_t flags;
-};
-
-struct GlyphInstanceVector {
-    glm::vec2 pos;
-    glm::vec2 size;
-    glm::vec2 em_size;
-    uint32_t color_packed;
-    uint32_t partition_offset;
-    uint32_t partition_count;
-    uint8_t flags;
+    glm::vec2 sourceSize;
+    glm::vec2 outputSize;
+    uint32_t colorPacked;
+    uint32_t opacityFlags; // packed 16-bit opacity + flags
 };
 
 struct VectorShapeInstance {
     glm::vec2 pos;
-    glm::vec2 world_size;
-    glm::vec2 shape_size;
-    float band_height;
-    uint32_t color_packed;
-    uint32_t partition_offset;
-    uint32_t partition_count;
-    uint8_t flags;
+    glm::vec2 worldSize;
+    glm::vec2 shapeSize;
+    float bandHeight;
+    uint32_t partitionOffset;
+    uint32_t partitionCount;
+    uint32_t colorPacked;
+    uint32_t opacityFlags; // packed 16-bit opacity + flags
 };
 
 struct GlyphInstanceSDF {
     glm::vec2 pos;
     glm::vec2 size;
-    glm::vec2 tex_size;
+    glm::vec2 textureSize;
     glm::vec2 uv;
-    uint32_t color_packed;
-    uint8_t flags;
+    uint32_t colorPacked;
+    uint32_t opacityFlags; // packed 16-bit opacity + flags
 };
 
 struct ShapeInstance {
-    glm::vec4 border_radius;
+    glm::vec4 borderRadius;
     glm::vec3 position;
     glm::vec2 size;
     glm::vec2 offset;
-    float border_thickness;
-    uint32_t color_packed;
-    uint32_t border_color_packed;
+    float borderThickness;
+    uint32_t colorPacked;
+    uint32_t borderColorPacked;
+    uint32_t opacities; // packed two 16-bit floats
     uint8_t shape;
     uint8_t flags;
 };
@@ -157,13 +152,13 @@ struct RenderTargetConfig {
     LLGL::Extent2D resolution;
     LLGL::Format format;
 
-    sge::AttachmentConfig colorAttachments[LLGL_MAX_NUM_COLOR_ATTACHMENTS];
+    std::array<sge::AttachmentConfig, LLGL_MAX_NUM_COLOR_ATTACHMENTS> colorAttachments;
     sge::AttachmentConfig depthStencilAttachment;
 };
 
 struct RenderPassConfig {
     std::string debugName;
-    LLGL::AttachmentFormatDescriptor colorAttachments[LLGL_MAX_NUM_COLOR_ATTACHMENTS];
+    std::array<LLGL::AttachmentFormatDescriptor, LLGL_MAX_NUM_COLOR_ATTACHMENTS> colorAttachments;
     LLGL::AttachmentFormatDescriptor depthAttachment;
     LLGL::AttachmentFormatDescriptor stencilAttachment;
 };
@@ -179,7 +174,7 @@ struct TextureConfig {
 };
 
 struct FramebufferConfig {
-    sge::AttachmentConfig colorAttachments[LLGL_MAX_NUM_COLOR_ATTACHMENTS];
+    std::array<sge::AttachmentConfig, LLGL_MAX_NUM_COLOR_ATTACHMENTS> colorAttachments;
     sge::AttachmentConfig depthStencilAttachment;
 
     const char* debugName = nullptr;
@@ -193,10 +188,10 @@ struct ShaderConfig {
 };
 
 struct BloomSettings {
-    float threshold = 1.0f;
-    float knee = 0.5f;
-    float intensity = 1.0f;
-    float scatter = 1.0f;
+    float threshold = 1.f;
+    float knee = 0.f;
+    float intensity = 1.f;
+    float scatter = 1.f;
     uint8_t maxIterations = 6;
 };
 
@@ -225,14 +220,14 @@ inline constexpr bool operator==(const TonemapSettings& a, const TonemapSettings
 
 struct SpriteBatchPipeline {
     sge::PipelineId additive;
-    sge::PipelineId alpha_blend;
+    sge::PipelineId alphaBlend;
     sge::PipelineId opaque;
-    sge::PipelineId premultiplied_alpha;
+    sge::PipelineId premultipliedAlpha;
 
-    sge::PipelineId depth_additive;
-    sge::PipelineId depth_alpha_blend;
-    sge::PipelineId depth_opaque;
-    sge::PipelineId depth_premultiplied_alpha;
+    sge::PipelineId depthAdditive;
+    sge::PipelineId depthAlphaBlend;
+    sge::PipelineId depthOpaque;
+    sge::PipelineId depthPremultipliedAlpha;
 };
 
 struct TextureWithSampler {

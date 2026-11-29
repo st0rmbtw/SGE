@@ -12,15 +12,22 @@
 #include <SGE/types/binding_layout.hpp>
 #include <SGE/types/color.hpp>
 #include <SGE/types/vector_shape.hpp>
+#include <SGE/utils/data.hpp>
 #include <SGE/utils/hash.hpp>
 #include <SGE/utils/utf8.hpp>
 
 #include <LLGL/ShaderFlags.h>
-#include <glm/packing.hpp>
 
 #include "shaders.hpp"
 
 namespace {
+
+uint32_t PackColor(float r, float g, float b) {
+    uint32_t r11 = sge::f32_to_f11(r);
+    uint32_t g11 = sge::f32_to_f11(g);
+    uint32_t b10 = sge::f32_to_f10(b);
+    return (b10 << 22) | (g11 << 11) | r11;
+};
 
 constexpr float ComputeTextBaseline(sge::TextAlignment alignment, float y, float scale, int16_t ascender, int16_t descender) {
     switch (alignment) {
@@ -63,8 +70,9 @@ sge::SpriteBatch::SpriteBatch(sge::Renderer& renderer, SpriteBatchDesc desc) {
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "inp_i_size", "I_Size")
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "inp_i_offset", "I_Offset")
         .AddInstanceAttribute(sge::VertexFormat::Float32, "inp_i_outline_thickness", "I_OutlineThickness")
-        .AddInstanceAttribute(sge::VertexFormat::Uint32, "inp_i_color", "I_Color")
-        .AddInstanceAttribute(sge::VertexFormat::Uint32, "inp_i_outline_color", "I_OutlineColor")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32, "inp_i_color_rg11b10", "I_Color")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32, "inp_i_outline_color_rg11b10", "I_OutlineColor")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32, "inp_i_opacities", "I_Opacities")
         .AddInstanceAttribute(sge::VertexFormat::Uint8, "inp_i_flags", "I_Flags")
         .BindConstantBuffer(2, "GlobalUniformBuffer_std140", renderer.GlobalUniformBuffer(), LLGL::StageFlags::VertexStage)
         .AddDynamicTexture(3, "Texture", LLGL::StageFlags::FragmentStage)
@@ -93,15 +101,23 @@ void sge::SpriteBatch::AddSpriteDrawCommand(const sge::BaseSprite& sprite, const
         m_runs.push_back({ .key=key, .first=static_cast<uint32_t>(m_instances.size()), .count=1 });
     }
 
+    sge::LinearRgba spriteColor = sprite.color();
+    sge::LinearRgba outlineColor = sprite.outline_color();
+
+    uint32_t spriteColorPacked = PackColor(spriteColor.r, spriteColor.g, spriteColor.b);
+    uint32_t outlineColorPacked = PackColor(outlineColor.r, outlineColor.g, outlineColor.b);
+    uint32_t opacities = (f32_to_f16(outlineColor.a) << 16) | f32_to_f16(spriteColor.a);
+
     m_instances.push_back(SpriteInstance {
         .rotation = glm::quat(sprite.rotation()),
-        .uv_offset_scale = uv_offset_scale,
+        .uvOffsetScale = uv_offset_scale,
         .position = glm::vec3(sprite.position(), sprite.z()),
         .size = sprite.size(),
         .offset = sprite.anchor().to_vec2(),
-        .outline_thickness = sprite.outline_thickness(),
-        .color_packed = glm::packUnorm4x8(sprite.color().to_vec4()),
-        .outline_color_packed = glm::packUnorm4x8(sprite.outline_color().to_vec4()),
+        .outlineThickness = sprite.outline_thickness(),
+        .colorPacked = spriteColorPacked,
+        .outlineColorPacked = outlineColorPacked,
+        .opacities = opacities,
         .flags = state.customFlags.value_or(GetFlags()).data()
     });
 }
@@ -156,8 +172,8 @@ sge::NinePatchBatch::NinePatchBatch(sge::Renderer& renderer, NinePatchBatchDesc 
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "inp_i_offset", "I_Offset")
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "inp_i_source_size", "I_SourceSize")
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "inp_i_output_size", "I_OutputSize")
-        .AddInstanceAttribute(sge::VertexFormat::Uint32, "inp_i_color", "I_Color")
-        .AddInstanceAttribute(sge::VertexFormat::Uint8, "inp_i_flags", "I_Flags")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_color_rg11b10", "I_Color")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_opacity_flags", "I_OpacityFlags")
         .BindConstantBuffer(2, "GlobalUniformBuffer_std140", renderer.GlobalUniformBuffer(), LLGL::StageFlags::VertexStage)
         .AddDynamicTexture(3, "Texture", LLGL::StageFlags::FragmentStage)
         .AddDynamicSampler(4, "Sampler", LLGL::StageFlags::FragmentStage);
@@ -173,6 +189,7 @@ void sge::NinePatchBatch::Add(const NinePatch& ninepatch, const DrawState& state
     ZoneScoped;
 
     const auto& texture = ninepatch.texture();
+    const auto  color = ninepatch.color();
 
     internal::DrawCommandState commandState{};
     commandState.scissor     = state.scissor;
@@ -189,17 +206,21 @@ void sge::NinePatchBatch::Add(const NinePatch& ninepatch, const DrawState& state
         m_runs.push_back({ .key=key, .first=static_cast<uint32_t>(m_instances.size()), .count=1 });
     }
 
+    auto     flags = state.customFlags.value_or(GetFlags()).data();
+    uint32_t colorPacked = PackColor(color.r, color.g, color.b);
+    uint32_t opacityAndFlags = (f32_to_f16(color.a) << 8) | flags;
+
     const glm::vec4 uv_offset_scale = internal::get_uv_offset_scale(ninepatch.flip_x(), ninepatch.flip_y());
     m_instances.push_back(NinePatchInstance {
         .rotation = glm::quat(ninepatch.rotation()),
-        .uv_offset_scale = uv_offset_scale,
+        .uvOffsetScale = uv_offset_scale,
         .margin = ninepatch.margin(),
         .position = ninepatch.position(),
         .offset = ninepatch.anchor().to_vec2(),
-        .source_size = glm::vec2(ninepatch.texture().size()),
-        .output_size = ninepatch.size(),
-        .color_packed = glm::packUnorm4x8(ninepatch.color().to_vec4()),
-        .flags = state.customFlags.value_or(GetFlags()).data()
+        .sourceSize = glm::vec2(ninepatch.texture().size()),
+        .outputSize = ninepatch.size(),
+        .colorPacked = colorPacked,
+        .opacityFlags = opacityAndFlags
     });
 }
 
@@ -221,7 +242,7 @@ sge::LineBatch::LineBatch(sge::Renderer& renderer, LineBatchDesc desc) {
         .AddInstanceAttribute(sge::VertexFormat::Float32x4, "inp_i_corner_radii", "I_CornerRadii")
         .AddInstanceAttribute(sge::VertexFormat::Float32,   "inp_i_thickness", "I_Thickness")
         .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_color", "I_Color")
-        .AddInstanceAttribute(sge::VertexFormat::Uint8,     "inp_i_flags", "I_Flags")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_opacity_flags", "I_OpacityFlags")
         .BindConstantBuffer(2, "GlobalUniformBuffer_std140", renderer.GlobalUniformBuffer(), LLGL::StageFlags::VertexStage);
 
     for (uint8_t i = 0; i < 4; ++i) {
@@ -250,13 +271,17 @@ void sge::LineBatch::Add(const LineDrawData& data, const DrawState& state) {
         m_runs.push_back({ .key=key, .first=static_cast<uint32_t>(m_instances.size()), .count=1 });
     }
 
+    auto     flags = state.customFlags.value_or(GetFlags()).data();
+    uint32_t colorPacked = PackColor(data.color.r, data.color.g, data.color.b);
+    uint32_t opacityAndFlags = (f32_to_f16(data.color.a) << 8) | flags;
+
     auto& created = m_instances.emplace_back();
     created.start = data.start;
     created.end = data.end;
-    created.border_radius = radius;
+    created.borderRadius = radius;
     created.thickness = data.thickness;
-    created.color_packed = glm::packUnorm4x8(data.color.as_vec4());
-    created.flags = state.customFlags.value_or(GetFlags()).data();
+    created.colorPacked = colorPacked;
+    created.opacityFlags = opacityAndFlags;
 }
 
 sge::TextSdfBatch::TextSdfBatch(sge::Renderer& renderer, TextSdfBatchDesc desc) {
@@ -282,7 +307,7 @@ sge::TextSdfBatch::TextSdfBatch(sge::Renderer& renderer, TextSdfBatchDesc desc) 
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "inp_i_tex_size", "I_TexSize")
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "inp_i_uv", "I_UV")
         .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_color", "I_Color")
-        .AddInstanceAttribute(sge::VertexFormat::Uint8,     "inp_i_flags", "I_Flags")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_opacity_flags", "I_OpacityFlags")
         .BindConstantBuffer(2, "GlobalUniformBuffer_std140", renderer.GlobalUniformBuffer(), LLGL::StageFlags::VertexStage)
         .AddDynamicTexture(3, "Texture", LLGL::StageFlags::FragmentStage)
         .AddDynamicSampler(4, "Sampler", LLGL::StageFlags::FragmentStage);
@@ -307,8 +332,6 @@ void sge::TextSdfBatch::Add(const SdfTextDrawData& data, const DrawState& state)
         const char* str = section.text.data();
         const size_t length = section.text.size();
         const float scale = (section.size / data.font.font_size);
-
-        const glm::vec3 color = section.color.to_vec3();
 
         float baseline_y = ComputeTextBaseline(data.alignment, y, data.font.base_scale * scale, data.font.ascender, data.font.descender);
 
@@ -342,13 +365,17 @@ void sge::TextSdfBatch::Add(const SdfTextDrawData& data, const DrawState& state)
             const glm::vec2 pos = glm::vec2(xpos, ypos);
             const glm::vec2 size = glm::vec2(ch.size) * scale;
 
+            auto     flags = state.customFlags.value_or(GetFlags()).data();
+            uint32_t colorPacked = PackColor(section.color.r, section.color.g, section.color.b);
+            uint32_t opacityAndFlags = (f32_to_f16(section.color.a) << 8) | flags;
+
             m_instances.push_back(GlyphInstanceSDF {
                 .pos = pos,
                 .size = size,
-                .tex_size = ch.data.sdf.tex_size,
+                .textureSize = ch.data.sdf.tex_size,
                 .uv = ch.data.sdf.texture_coords,
-                .color_packed = glm::packUnorm4x8(glm::vec4(color, 1.0)),
-                .flags = state.customFlags.value_or(GetFlags()).data()
+                .colorPacked = colorPacked,
+                .opacityFlags = opacityAndFlags
             });
 
             x += ch.advance * scale * data.font.base_scale;
@@ -389,8 +416,6 @@ void sge::TextVectorBatch::Add(const VectorTextDrawData& data, const DrawState& 
         const float xhPx = std::max(1.0f, std::round(data.font.xHeight * sx));
         const float sy = xhPx / data.font.xHeight;
 
-        const glm::vec3 color = section.color.to_vec3();
-
         float baseline = std::round(ComputeTextBaseline(data.alignment, y, sy, data.font.ascender, data.font.descender));
 
         uint32_t codepoint = 0;
@@ -423,15 +448,19 @@ void sge::TextVectorBatch::Add(const VectorTextDrawData& data, const DrawState& 
 
             const auto& layer = data.font.vectorShape->GetLayer(ch.data.vector.layerId);
 
+            auto     flags = state.customFlags.value_or(GetFlags()).data();
+            uint32_t colorPacked = PackColor(section.color.r, section.color.g, section.color.b);
+            uint32_t opacityAndFlags = (f32_to_f16(section.color.a) << 8) | flags;
+
             m_instances.push_back(VectorShapeInstance {
                 .pos = pos,
-                .world_size = size,
-                .shape_size = ch.size,
-                .band_height = layer.bandHeight,
-                .color_packed = glm::packUnorm4x8(glm::vec4(color, 1.0)),
-                .partition_offset = layer.partitionOffset,
-                .partition_count = layer.partitionCount,
-                .flags = state.customFlags.value_or(GetFlags()).data()
+                .worldSize = size,
+                .shapeSize = ch.size,
+                .bandHeight = layer.bandHeight,
+                .partitionOffset = layer.partitionOffset,
+                .partitionCount = layer.partitionCount,
+                .colorPacked = colorPacked,
+                .opacityFlags = opacityAndFlags
             });
 
             x += ch.advance * sx;
@@ -473,10 +502,10 @@ sge::VectorShapeBatch::VectorShapeBatch(sge::Renderer& renderer, TextVectorBatch
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "inp_i_size", "I_Size")
         .AddInstanceAttribute(sge::VertexFormat::Float32x2, "i_shape_size", "I_ShapeSize")
         .AddInstanceAttribute(sge::VertexFormat::Float32,   "i_band_height", "I_BandHeight")
-        .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_color", "I_Color")
         .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_partition_offset", "I_PartitionOffset")
         .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_partition_count", "I_PartitionCount")
-        .AddInstanceAttribute(sge::VertexFormat::Uint8,     "inp_i_flags", "I_Flags")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_color", "I_Color")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_opacity_flags", "I_OpacityFlags")
         .BindConstantBuffer(2, "GlobalUniformBuffer_std140", renderer.GlobalUniformBuffer(), LLGL::StageFlags::VertexStage)
         .AddDynamicBuffer(3, "CurveBuffer", LLGL::StageFlags::FragmentStage)
         .AddDynamicBuffer(4, "PartitionBuffer", LLGL::StageFlags::FragmentStage);
@@ -501,31 +530,31 @@ void sge::VectorShapeBatch::Add(const VectorShapeDrawData& data, const DrawState
 
     const uint32_t instancesOffset = m_instances.size();
 
+    auto PushLayer = [&](const GpuVectorShapeLayer& l) {
+        const glm::vec4 color = l.color * data.tint.as_vec4();
+
+        auto     flags = state.customFlags.value_or(GetFlags()).data();
+        uint32_t colorPacked = PackColor(color.r, color.g, color.b);
+        uint32_t opacityAndFlags = (f32_to_f16(color.a) << 8) | flags;
+
+        m_instances.push_back(VectorShapeInstance {
+            .pos = data.position + l.origin * data.scale,
+            .worldSize = l.size * data.scale,
+            .shapeSize = l.size,
+            .bandHeight = l.bandHeight,
+            .partitionOffset = l.partitionOffset,
+            .partitionCount = l.partitionCount,
+            .colorPacked = colorPacked,
+            .opacityFlags = opacityAndFlags
+        });
+    };
+
     if (data.layer == VectorShapeLayerId::ALL) {
         for (const auto& l : data.shape->GetLayers()) {
-            m_instances.push_back(VectorShapeInstance {
-                .pos = data.position,
-                .world_size = data.size,
-                .shape_size = l.size,
-                .band_height = l.bandHeight,
-                .color_packed = glm::packUnorm4x8(data.tint.as_vec4()),
-                .partition_offset = l.partitionOffset,
-                .partition_count = l.partitionCount,
-                .flags = state.customFlags.value_or(GetFlags()).data()
-            });
+            PushLayer(l);
         }
     } else {
-        const GpuVectorShapeLayer& l = data.shape->GetLayer(data.layer);
-        m_instances.push_back(VectorShapeInstance {
-            .pos = data.position,
-            .world_size = data.size,
-            .shape_size = l.size,
-            .band_height = l.bandHeight,
-            .color_packed = glm::packUnorm4x8(data.tint.as_vec4()),
-            .partition_offset = l.partitionOffset,
-            .partition_count = l.partitionCount,
-            .flags = state.customFlags.value_or(GetFlags()).data()
-        });
+        PushLayer(data.shape->GetLayer(data.layer));
     }
 
     const uint32_t nInstances = m_instances.size() - instancesOffset;
@@ -557,6 +586,7 @@ sge::ShapeBatch::ShapeBatch(sge::Renderer& renderer, ShapeBatchDesc desc) {
         .AddInstanceAttribute(sge::VertexFormat::Float32,   "inp_i_border_thickness", "I_BorderThickness")
         .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_color", "I_Color")
         .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_border_color", "I_BorderColor")
+        .AddInstanceAttribute(sge::VertexFormat::Uint32,    "inp_i_opacities", "I_Opacities")
         .AddInstanceAttribute(sge::VertexFormat::Uint8,     "inp_i_shape", "I_Shape")
         .AddInstanceAttribute(sge::VertexFormat::Uint8,     "inp_i_flags", "I_Flags")
         .BindConstantBuffer(2, "GlobalUniformBuffer_std140", renderer.GlobalUniformBuffer(), LLGL::StageFlags::VertexStage);
@@ -590,14 +620,19 @@ void sge::ShapeBatch::Add(const sge::ShapeDrawData& data, const sge::DrawState& 
         m_runs.push_back({ .key=key, .first=static_cast<uint32_t>(m_instances.size()), .count=1 });
     }
 
+    uint32_t shapeColorPacked = PackColor(data.color.r, data.color.g, data.color.b);
+    uint32_t borderColorPacked = PackColor(data.borderColor.r, data.borderColor.g, data.borderColor.b);
+    uint32_t opacities = (f32_to_f16(data.borderColor.a) << 16) | f32_to_f16(data.color.a);
+
     m_instances.push_back(ShapeInstance {
-        .border_radius = radius,
+        .borderRadius = radius,
         .position = glm::vec3(data.position, 0.0f),
         .size = data.size,
         .offset = data.anchor.to_vec2(),
-        .border_thickness = data.borderThickness,
-        .color_packed = glm::packUnorm4x8(data.color.to_vec4()),
-        .border_color_packed = glm::packUnorm4x8(data.borderColor.to_vec4()),
+        .borderThickness = data.borderThickness,
+        .colorPacked = shapeColorPacked,
+        .borderColorPacked = borderColorPacked,
+        .opacities = opacities,
         .shape = data.type,
         .flags = state.customFlags.value_or(GetFlags()).data(),
     });

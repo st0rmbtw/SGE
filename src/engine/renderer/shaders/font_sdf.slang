@@ -15,7 +15,7 @@ struct VSInput
     float2 i_tex_size : I_TexSize;
     float2 i_uv : I_UV;
     uint i_color : I_Color;
-    uint i_flags : I_Flags;
+    uint i_opacity_flags : I_OpacityFlags; // Packed opacity and flags (16 bits - opacity, 8 bits - flags)
 };
 
 struct VSOutput
@@ -23,7 +23,7 @@ struct VSOutput
     float4 position : SV_Position;
 
     float2 uv : UV;
-    nointerpolation float3 color : Color;
+    nointerpolation float4 color : Color;
 };
 
 static const uint FLAG_UI = 1 << 0;
@@ -31,15 +31,17 @@ static const uint FLAG_UI = 1 << 0;
 [shader("vertex")]
 VSOutput VS(VSInput inp)
 {
-    const bool is_ui = (inp.i_flags & FLAG_UI) == FLAG_UI;
+    let flags = (inp.i_opacity_flags & 0xFF);
+    let opacity = f16tof32((inp.i_opacity_flags >> 8) & 0xFFFF);
 
-    const float4x4 mvp = is_ui ? uniforms.screen_projection : uniforms.view_projection;
+    let is_ui = (flags & FLAG_UI) == FLAG_UI;
 
-    const float2 position = inp.i_position + inp.position * inp.i_size;
-    const float2 uv = inp.i_uv + inp.position * inp.i_tex_size;
+    let mvp = is_ui ? uniforms.screen_projection : uniforms.view_projection;
+    let position = inp.i_position + inp.position * inp.i_size;
+    let uv = inp.i_uv + inp.position * inp.i_tex_size;
 
     VSOutput outp;
-    outp.color = UnpackRGBA8Unorm(inp.i_color).rgb;
+    outp.color = float4(UnpackR11G11B10Float(inp.i_color), opacity);
     outp.uv = uv;
     outp.position = mul(mvp, float4(position, 0.0, 1.0));
     outp.position.z = 1.0f;
@@ -59,13 +61,13 @@ static const int SPREAD = 8;
 [shader("fragment")]
 float4 PS(VSOutput inp) : SV_Target
 {
-    const float dist = Texture.SampleLevel(Sampler, inp.uv, 0).r * 2.0 - 1.0;
+    let dist = Texture.SampleLevel(Sampler, inp.uv, 0).r * 2.0 - 1.0;
 
-    const float pixel_dist = dist * SPREAD;
+    let pixel_dist = dist * SPREAD;
 
-    const float width = fwidth(dist);
-    const float alpha = smoothstep(-width, width, dist);
-    const float4 color = float4(inp.color, alpha);
+    let width = fwidth(dist);
+    let alpha = smoothstep(-width, width, dist);
+    let color = float4(inp.color.rgb, inp.color.a * alpha);
 
     if (color.a <= 0.05f) discard;
 

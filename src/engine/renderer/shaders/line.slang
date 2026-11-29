@@ -15,7 +15,7 @@ struct VSInput
     float4 i_corner_radii : I_CornerRadii;
     float i_thickness : I_Thickness;
     uint i_color : I_Color;
-    uint i_flags : I_Flags;
+    uint i_opacity_flags : I_OpacityFlags; // Packed opacity and flags (16 bits - opacity, 8 bits - flags)
 };
 
 struct VSOutput
@@ -32,7 +32,10 @@ static const uint FLAG_UI = 1 << 0;
 [shader("vertex")]
 VSOutput VS(VSInput inp)
 {
-    let is_ui = (inp.i_flags & FLAG_UI) == FLAG_UI;
+    let flags = (inp.i_opacity_flags & 0xFF);
+    let opacity = f16tof32((inp.i_opacity_flags >> 8) & 0xFFFF);
+
+    let is_ui = (flags & FLAG_UI) == FLAG_UI;
     let proj  = is_ui ? uniforms.screen_projection : uniforms.view_projection;
 
     let d   = inp.i_end - inp.i_start;
@@ -57,7 +60,7 @@ VSOutput VS(VSInput inp)
     VSOutput outp;
     outp.position    = mul(proj, float4(world, 0.0, 1.0));
     outp.position.z  = 1.0;
-    outp.color       = UnpackRGBA8Unorm(inp.i_color);
+    outp.color       = float4(UnpackR11G11B10Float(inp.i_color), opacity);
     outp.cornerRadii = inp.i_corner_radii;
     outp.size        = size;
     outp.p           = local; // extends slightly beyond ±size/2

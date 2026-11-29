@@ -18,7 +18,7 @@ struct VSInput
     float2 i_source_size: I_SourceSize;
     float2 i_output_size: I_OutputSize;
     uint i_color : I_Color;
-    uint i_flags : I_Flags;
+    uint i_opacity_flags : I_OpacityFlags; // Packed opacity and flags (16 bits - opacity, 8 bits - flags)
 };
 
 struct VSOutput
@@ -36,17 +36,17 @@ static const uint FLAG_UI = 1 << 0;
 [shader("vertex")]
 VSOutput VS(VSInput inp)
 {
-    const float qxx = inp.i_rotation.x * inp.i_rotation.x;
-    const float qyy = inp.i_rotation.y * inp.i_rotation.y;
-    const float qzz = inp.i_rotation.z * inp.i_rotation.z;
-    const float qxz = inp.i_rotation.x * inp.i_rotation.z;
-    const float qxy = inp.i_rotation.x * inp.i_rotation.y;
-    const float qyz = inp.i_rotation.y * inp.i_rotation.z;
-    const float qwx = inp.i_rotation.w * inp.i_rotation.x;
-    const float qwy = inp.i_rotation.w * inp.i_rotation.y;
-    const float qwz = inp.i_rotation.w * inp.i_rotation.z;
+    let qxx = inp.i_rotation.x * inp.i_rotation.x;
+    let qyy = inp.i_rotation.y * inp.i_rotation.y;
+    let qzz = inp.i_rotation.z * inp.i_rotation.z;
+    let qxz = inp.i_rotation.x * inp.i_rotation.z;
+    let qxy = inp.i_rotation.x * inp.i_rotation.y;
+    let qyz = inp.i_rotation.y * inp.i_rotation.z;
+    let qwx = inp.i_rotation.w * inp.i_rotation.x;
+    let qwy = inp.i_rotation.w * inp.i_rotation.y;
+    let qwz = inp.i_rotation.w * inp.i_rotation.z;
 
-    const float4x4 rotation_matrix = float4x4(
+    let rotation_matrix = float4x4(
         float4(1.0 - 2.0 * (qyy + qzz), 2.0 * (qxy - qwz)      , 2.0 * (qxz + qwy)      , 0.0),
         float4(2.0 * (qxy + qwz)      , 1.0 - 2.0 * (qxx + qzz), 2.0 * (qyz - qwx)      , 0.0),
         float4(2.0 * (qxz - qwy)      , 2.0 * (qyz + qwx)      , 1.0 - 2.0 * (qxx + qyy), 0.0),
@@ -62,7 +62,7 @@ VSOutput VS(VSInput inp)
 
     transform = mul(transform, rotation_matrix);
 
-    const float2 offset = -inp.i_offset * inp.i_output_size;
+    let offset = -inp.i_offset * inp.i_output_size;
 
     // translate
     transform[0][3] = transform[0][0] * offset[0] + transform[0][1] * offset[1] + transform[0][2] * 0.0 + transform[0][3];
@@ -81,17 +81,19 @@ VSOutput VS(VSInput inp)
     transform[2][1] = transform[2][1] * inp.i_output_size[1];
     transform[3][1] = transform[3][1] * inp.i_output_size[1];
 
-    const int flags = inp.i_flags;
-    const bool is_ui = (inp.i_flags & FLAG_UI) == FLAG_UI;
+    let flags = (inp.i_opacity_flags & 0xFF);
+    let opacity = f16tof32((inp.i_opacity_flags >> 8) & 0xFFFF);
 
-    const float4x4 mvp = mul(is_ui ? uniforms.screen_projection : uniforms.view_projection, transform);
-    const float4 uv_offset_scale = inp.i_uv_offset_scale;
+    let is_ui = (flags & FLAG_UI) == FLAG_UI;
+
+    let mvp = mul(is_ui ? uniforms.screen_projection : uniforms.view_projection, transform);
+    let uv_offset_scale = inp.i_uv_offset_scale;
 
     VSOutput outp;
     outp.position = mul(mvp, float4(inp.position, 0.0, 1.0));
     outp.position.z = 1.0f;
     outp.uv = inp.position * uv_offset_scale.zw + uv_offset_scale.xy;
-    outp.color = UnpackRGBA8Unorm(inp.i_color);
+    outp.color = float4(UnpackR11G11B10Float(inp.i_color), opacity);
     outp.margin = inp.i_margin;
     outp.source_size = inp.i_source_size;
     outp.output_size = inp.i_output_size;

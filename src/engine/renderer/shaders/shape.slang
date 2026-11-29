@@ -18,6 +18,7 @@ struct VSInput
     float i_border_thickness : I_BorderThickness;
     uint i_color : I_Color;
     uint i_border_color : I_BorderColor;
+    uint i_opacities : I_Opacities; // Shape opacity and border opacity packed
     uint i_shape : I_Shape;
     uint i_flags : I_Flags;
 };
@@ -55,14 +56,17 @@ VSOutput VS(VSInput inp)
     ); // 1px margin
     local = (inp.position - 0.5) * (inp.i_size + 2.0 * pad);
 
+    let shapeOpacity = f16tof32(inp.i_opacities & 0xFFFF);
+    let borderOpacity = f16tof32((inp.i_opacities >> 16) & 0xFFFF);
+
     VSOutput outp;
     outp.position = mul(proj, float4(center + local, 0.0, 1.0));
     outp.position.z = inp.i_position.z;
     outp.p = local;
     outp.uv = local / inp.i_size + 0.5;
     outp.size = inp.i_size;
-    outp.color = UnpackRGBA8Unorm(inp.i_color);
-    outp.borderColor = UnpackRGBA8Unorm(inp.i_border_color);
+    outp.color = float4(UnpackR11G11B10Float(inp.i_color), shapeOpacity);
+    outp.borderColor = float4(UnpackR11G11B10Float(inp.i_border_color), borderOpacity);
     outp.borderThickness = inp.i_border_thickness;
     outp.cornerRadii = inp.i_corner_radii;
     outp.shape = inp.i_shape;

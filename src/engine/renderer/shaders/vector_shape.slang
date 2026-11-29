@@ -14,10 +14,10 @@ struct VSInput
     float2 i_size : I_Size; // world size of the shape
     float2 i_shape_size : I_ShapeSize; // original size of the shape
     float i_band_height : I_BandHeight;
-    uint i_color : I_Color;
     uint i_partition_offset : I_PartitionOffset;
     uint i_partition_count : I_PartitionCount;
-    uint i_flags : I_Flags;
+    uint i_color : I_Color;
+    uint i_opacity_flags : I_OpacityFlags; // Packed opacity and flags (16 bits - opacity, 8 bits - flags)
 };
 
 struct VSOutput
@@ -25,7 +25,7 @@ struct VSOutput
     float4 position : SV_Position;
 
     float2 p : UV;
-    nointerpolation float3 color : Color;
+    nointerpolation float4 color : Color;
     nointerpolation float band_height : BandHeight;
     nointerpolation uint partition_offset : PartitionOffset;
     nointerpolation uint partition_count : PartitionCount;
@@ -36,25 +36,27 @@ static const uint FLAG_UI = 1 << 0;
 [shader("vertex")]
 VSOutput VS(VSInput inp)
 {
-    const bool is_ui = (inp.i_flags & FLAG_UI) == FLAG_UI;
+    let flags = (inp.i_opacity_flags & 0xFF);
+    let opacity = f16tof32((inp.i_opacity_flags >> 8) & 0xFFFF);
 
-    const float4x4 mvp = is_ui ? uniforms.screen_projection : uniforms.view_projection;
+    let is_ui = (flags & FLAG_UI) == FLAG_UI;
+    let mvp = is_ui ? uniforms.screen_projection : uniforms.view_projection;
 
-    float2 position = mad(inp.position, inp.i_size, inp.i_position);
+    let position = mad(inp.position, inp.i_size, inp.i_position);
 
-    float2 half_vp = float2(uniforms.window_size) * 0.5;
-    float2 ppw = float2(length(mul(mvp, float4(1, 0, 0, 0)).xy * half_vp), length(mul(mvp, float4(0, 1, 0, 0)).xy * half_vp));
-    float2 world_pad = 1.0 / max(ppw, float2(1e-6, 1e-6));                  // 1 pixel in world units
-    float2 shape_per_world = inp.i_shape_size / max(inp.i_size, float2(1e-6, 1e-6));
-    float2 shape_pad = world_pad * shape_per_world;
+    let half_vp = float2(uniforms.window_size) * 0.5;
+    let ppw = float2(length(mul(mvp, float4(1, 0, 0, 0)).xy * half_vp), length(mul(mvp, float4(0, 1, 0, 0)).xy * half_vp));
+    let world_pad = 1.0 / max(ppw, float2(1e-6, 1e-6));                  // 1 pixel in world units
+    let shape_per_world = inp.i_shape_size / max(inp.i_size, float2(1e-6, 1e-6));
+    let shape_pad = world_pad * shape_per_world;
 
-    float2 world = lerp(inp.i_position - world_pad, inp.i_position + inp.i_size + world_pad, inp.position);
+    let world = lerp(inp.i_position - world_pad, inp.i_position + inp.i_size + world_pad, inp.position);
 
     VSOutput outp;
     outp.position = mul(mvp, float4(world, 0.0, 1.0));
     outp.position.z = 1.0f;
     outp.p = lerp(-shape_pad, inp.i_shape_size + shape_pad, inp.position);
-    outp.color = UnpackRGBA8Unorm(inp.i_color).rgb;
+    outp.color = float4(UnpackR11G11B10Float(inp.i_color), opacity);
     outp.band_height = inp.i_band_height;
     outp.partition_offset = inp.i_partition_offset;
     outp.partition_count = inp.i_partition_count;
@@ -264,5 +266,5 @@ float4 PS(VSOutput inp) : SV_Target
     float pixel_area = pixel_size.x * pixel_size.y;
     coverage /= pixel_area;
 
-    return float4(inp.color, saturate(abs(coverage)));
+    return float4(inp.color.rgb, inp.color.a * saturate(abs(coverage)));
 };
