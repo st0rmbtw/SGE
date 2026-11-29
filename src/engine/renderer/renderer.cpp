@@ -42,8 +42,6 @@
 #include "shaders.hpp"
 #include "utils.hpp"
 
-#include "../vector/convert.hpp"
-
 #if SGE_IMGUI_ENABLED
     #include <imgui.h>
     #include "imgui_renderer.hpp"
@@ -124,8 +122,6 @@ void sge::Renderer::BeginPass(LLGL::RenderTarget& target, const Camera& camera) 
 
     m_context->PushRenderTarget(&target);
 
-    m_viewport = target.GetResolution();
-
     auto global_uniforms = GlobalUniforms {
         .screen_projection_matrix = camera.get_screen_projection_matrix(),
         .view_projection_matrix = camera.get_view_projection_matrix(),
@@ -137,7 +133,7 @@ void sge::Renderer::BeginPass(LLGL::RenderTarget& target, const Camera& camera) 
     m_command_buffer->UpdateBuffer(*m_uniform_buffer, 0, &global_uniforms, sizeof(global_uniforms));
 
     m_command_buffer->BeginRenderPass(target);
-    m_command_buffer->SetViewport(m_viewport);
+    m_command_buffer->SetViewport(target.GetResolution());
 }
 
 void sge::Renderer::InitTonemapPipeline(sge::Tonemapping method) {

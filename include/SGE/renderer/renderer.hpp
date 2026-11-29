@@ -306,8 +306,6 @@ protected:
     LLGL::CommandQueue* m_command_queue = nullptr;
     LLGL::CommandBuffer* m_command_buffer = nullptr;
 
-    LLGL::Extent2D m_viewport = LLGL::Extent2D(0, 0);
-
     BloomSettings m_prev_bloom_settings = { .maxIterations = 0 };
     TonemapSettings m_prev_tonemap_settings = { .exposure = -1231232.0f };
 };
