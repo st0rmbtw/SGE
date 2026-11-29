@@ -20,12 +20,17 @@
 #include <SGE/types/vector_shape.hpp>
 #include <SGE/types/window_settings.hpp>
 
+#include <SGE/utils/frame_arena.hpp>
+#include <glm/packing.hpp>
 #include <glm/trigonometric.hpp>
 
 #include "app.hpp"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <misc/cpp/imgui_stdlib.h>
+
+#define NANOSVG_IMPLEMENTATION
+#include "nanosvg.h"
 
 namespace Input = sge::Input;
 namespace Time = sge::Time;
@@ -142,6 +147,46 @@ bool ParseSvgPath(sge::PathBuilder& builder, std::string_view svg) {
     return true;
 }
 
+bool ParseSvgFromFile(sge::PathBuilder& builder, const std::string& path, std::vector<sge::VectorShapeLayer>& outLayers) {
+    NSVGimage* image;
+    image = nsvgParseFromFile(path.c_str(), "px", 96);
+    if (!image) return false;
+
+    for (NSVGshape *shape = image->shapes; shape != NULL; shape = shape->next) {
+        if (!(shape->flags & NSVG_FLAGS_VISIBLE)) continue;
+
+        builder.Reset();
+
+        sge::VectorShapeLayer layer;
+
+        for (NSVGpath *path = shape->paths; path != NULL; path = path->next) {
+            if (path->npts == 0) continue;
+
+            builder.MoveTo({path->pts[0], path->pts[1]});
+
+            for (int i = 0; i < path->npts-1; i += 3) {
+                float* p = &path->pts[i*2];
+                builder.CubicBezierTo({p[2],p[3]}, {p[4],p[5]}, {p[6],p[7]});
+            }
+            if (path->closed) {
+                builder.Close();
+            }
+        }
+        layer.path = builder.Build();
+        if (shape->fill.type == NSVG_PAINT_COLOR) {
+            glm::vec4 c = glm::unpackUnorm4x8(shape->fill.color);
+            c.a *= shape->opacity;
+            layer.color = sge::LinearRgba(c);
+        }
+
+        outLayers.push_back(std::move(layer));
+    }
+
+	nsvgDelete(image);
+
+	return true;
+}
+
 } // namespace
 
 bool App::OnInit() {
@@ -214,8 +259,9 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
     m_batch_group->Reset();
     m_batch_group->Draw(sge::VectorShapeDrawData {
         .shape = m_vector_shape,
+        .tint = m_tint,
         .position = m_camera.screen_center(),
-        .size = glm::vec2{ 200.f },
+        .scale = 10.f,
     });
 
     m_batch_group->Draw(sge::Draw::TextVector("asd", 24.f, sge::color::YELLOW, glm::vec2{ 400.f, 600.f }, sge::TextAlignment::Center, sge::GetDefaultFontVector()));
@@ -228,10 +274,6 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
         tempFramebufferOpts.bindFlags = LLGL::BindFlags::ColorAttachment | LLGL::BindFlags::Sampled | LLGL::BindFlags::CopySrc | LLGL::BindFlags::CopyDst;
         auto framebuffer = GetRenderContext()->GetTemporaryFramebuffer(window->GetSize(), tempFramebufferOpts);
 
-        sge::TextureWithSampler framebufferTexture;
-        framebufferTexture.texture = framebuffer.GetTexture();
-        framebufferTexture.sampler = GetRenderContext()->GetLinearSampler()->internal().Get();
-
         m_batch_group->Submit();
         m_renderer->FlushBatches();
 
@@ -241,8 +283,8 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
         }
         m_renderer->EndPass();
 
-        m_renderer->BloomPass(framebuffer);
-        m_renderer->TonemapPass(framebuffer);
+        m_renderer->BloomPass(framebuffer, m_bloom_settings);
+        m_renderer->TonemapPass(framebuffer, m_tonemap_settings);
 
         m_renderer->BeginPass(window);
         {
@@ -312,7 +354,10 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
                             if (avail.y > 0.0f)
                                 m_imgui_state.scene_resolution.height = static_cast<uint32_t>(avail.y);
 
-                            ImGui::Image((ImTextureID)&framebufferTexture, avail);
+                            auto* framebufferTexture = sge::FrameArena::Allocate<sge::TextureWithSampler>();
+                            framebufferTexture->texture = framebuffer.GetTexture();
+                            framebufferTexture->sampler = GetRenderContext()->GetLinearSampler()->internal().Get();
+                            ImGui::Image((ImTextureID)framebufferTexture, avail);
                         }
                         ImGui::End();
                     }
@@ -321,35 +366,59 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
 
                     ImGui::Begin("Settings");
                     {
-                        ImGui::PushItemWidth(-1);
+                        static int selectedMode = 0;
+
+                        ImGui::RadioButton("From File", &selectedMode, 0);
+                        ImGui::RadioButton("From Path", &selectedMode, 1);
+
                         static std::string inputBuffer = {};
-                        ImGui::InputText("##PathInput", &inputBuffer);
-                        ImGui::PopItemWidth();
+                        if (selectedMode == 0) {
+                            ImGui::PushItemWidth(-1);
+                            ImGui::InputText("File Path##PathInput", &inputBuffer);
+                            ImGui::PopItemWidth();
 
-                        static float shapeSizeX = 0.0f;
-                        static float shapeSizeY = 0.0f;
-                        ImGui::InputFloat("##SizeX", &shapeSizeX);
-                        ImGui::SameLine();
-                        ImGui::InputFloat("##SizeY", &shapeSizeY);
+                            ImGui::PushItemWidth(-1);
+                            ImGui::BeginDisabled(inputBuffer.empty());
+                            if (ImGui::Button("Generate path")) {
+                                m_path_builder.Reset();
+                                std::vector<sge::VectorShapeLayer> layers;
+                                if (ParseSvgFromFile(m_path_builder, inputBuffer, layers)) {
+                                    m_vector_shape = GetRenderContext()->CreateVectorShape({ .layers=layers });
+                                }
+                            }
+                            ImGui::EndDisabled();
+                            ImGui::PopItemWidth();
+                        } else if (selectedMode == 1) {
+                            ImGui::PushItemWidth(-1);
+                            ImGui::InputText("##PathInput", &inputBuffer);
+                            ImGui::PopItemWidth();
 
-                        ImGui::PushItemWidth(-1);
-                        ImGui::BeginDisabled(inputBuffer.empty());
-                        if (ImGui::Button("Generate path")) {
-                            m_path_builder.Reset();
-                            ParseSvgPath(m_path_builder, inputBuffer);
+                            static float shapeSizeX = 0.0f;
+                            static float shapeSizeY = 0.0f;
+                            ImGui::InputFloat("##SizeX", &shapeSizeX);
+                            ImGui::SameLine();
+                            ImGui::InputFloat("##SizeY", &shapeSizeY);
 
-                            std::optional<glm::vec2> customSize;
-                            if (shapeSizeX > 0.0 && shapeSizeY > 0.0)
-                                customSize = glm::vec2(shapeSizeX, shapeSizeY);
+                            ImGui::PushItemWidth(-1);
+                            ImGui::BeginDisabled(inputBuffer.empty());
+                            if (ImGui::Button("Generate path")) {
+                                m_path_builder.Reset();
+                                ParseSvgPath(m_path_builder, inputBuffer);
 
-                            sge::VectorShapeLayer layer{
-                                .path = m_path_builder.Build(),
-                                .customSize = customSize
-                            };
-                            m_vector_shape = GetRenderContext()->CreateVectorShape({ std::views::single(layer) });
+                                std::optional<glm::vec2> customSize;
+                                if (shapeSizeX > 0.0 && shapeSizeY > 0.0)
+                                    customSize = glm::vec2(shapeSizeX, shapeSizeY);
+
+                                sge::VectorShapeLayer layer{
+                                    .path = m_path_builder.Build(),
+                                    .customSize = customSize
+                                };
+                                m_vector_shape = GetRenderContext()->CreateVectorShape({ std::views::single(layer) });
+                            }
+                            ImGui::EndDisabled();
+                            ImGui::PopItemWidth();
+
                         }
-                        ImGui::EndDisabled();
-                        ImGui::PopItemWidth();
 
                         if (ImGui::CollapsingHeader("Current Shape Info")) {
                             const auto& layers = m_vector_shape->GetLayers();
@@ -360,6 +429,20 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
                                 ImGui::Text("- Size: (%.2f, %.2f)", l.size.x, l.size.y);
                                 ImGui::Text("- Partition Count: %u", l.partitionCount);
                             }
+                        }
+
+                        ImGui::ColorPicker4("Shape Tint", &m_tint.r, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float);
+
+                        if (ImGui::CollapsingHeader("Tonemap")) {
+                            ImGui::DragFloat("Exposure", &m_tonemap_settings.exposure, 0.05f, 0.0f, 0.0f, "%.5f");
+                        }
+
+                        if (ImGui::CollapsingHeader("Bloom")) {
+                            ImGui::DragFloat("Threshold", &m_bloom_settings.threshold, 0.05f, 0.0f, 100.0f);
+                            ImGui::DragFloat("Knee", &m_bloom_settings.knee, 0.01f, 0.0001f, 1.0f);
+                            ImGui::DragFloat("Intensity", &m_bloom_settings.intensity, 0.01f, 0.0f, 10.0f);
+                            ImGui::DragFloat("Scatter", &m_bloom_settings.scatter, 0.1f, 0.0f, 10.0f);
+                            ImGui::DragScalar("Max Iterations", ImGuiDataType_U8, &m_bloom_settings.maxIterations);
                         }
 
                         DisplayFrameStatistics(*GetRenderContext(), m_profile);

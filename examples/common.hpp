@@ -114,7 +114,7 @@ inline void ControlCamera2D(sge::Camera& camera) {
     sge::Transform& camera_transform = camera.transform();
 
     for (const float scroll : Input::ScrollEvents()) {
-        const float new_zoom = glm::clamp(camera.zoom() * glm::pow(0.75f, scroll), 0.f, 10.f);
+        const float new_zoom = glm::clamp(camera.zoom() * glm::pow(0.75f, scroll), 0.f, 30.f);
         const float zoodelta = new_zoom / camera.zoom();
 
         camera.set_zoom(new_zoom);
