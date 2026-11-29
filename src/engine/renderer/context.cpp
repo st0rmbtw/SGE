@@ -574,9 +574,15 @@ sge::Raw<LLGL::PipelineState> sge::RenderContext::CreatePipelineState(const LLGL
 }
 
 sge::Framebuffer sge::RenderContext::CreateFramebuffer(const sge::FramebufferConfig& config) {
+    const auto maxTextureExtent = GetRenderingCaps().limits.max2DTextureSize;
+
+    auto resolution = config.resolution;
+    resolution.width = std::min(resolution.width, maxTextureExtent);
+    resolution.height = std::min(resolution.height, maxTextureExtent);
+
     LLGL::RenderTargetDescriptor targetDesc;
     targetDesc.debugName = config.debugName;
-    targetDesc.resolution = config.resolution;
+    targetDesc.resolution = resolution;
     targetDesc.renderPass = config.renderPass;
     targetDesc.samples = config.samples;
 
@@ -585,8 +591,8 @@ sge::Framebuffer sge::RenderContext::CreateFramebuffer(const sge::FramebufferCon
 
     LLGL::TextureDescriptor textureDesc;
     textureDesc.type = LLGL::TextureType::Texture2D;
-    textureDesc.extent.width = config.resolution.width;
-    textureDesc.extent.height = config.resolution.height;
+    textureDesc.extent.width = resolution.width;
+    textureDesc.extent.height = resolution.height;
     textureDesc.mipLevels = 1;
 
     if (config.samples > 1) {
@@ -661,16 +667,18 @@ sge::TemporaryFramebuffer sge::RenderContext::GetTemporaryFramebuffer(LLGL::Exte
     }
 #endif
 
+    const auto maxTextureExtent = GetRenderingCaps().limits.max2DTextureSize;
+    resolution.width = std::min(resolution.width, maxTextureExtent);
+    resolution.height = std::min(resolution.height, maxTextureExtent);
+
     auto key = internal::TemporaryFramebufferKey {
-        .width = resolution.width,
-        .height = resolution.height,
         .bindFlags = desc.bindFlags,
         .format = desc.colorFormat,
         .depthFormat = desc.depthFormat,
         .samples = desc.samples
     };
 
-    auto fb = m_temp_framebuffer_pool.Get(key);
+    auto fb = m_temp_framebuffer_pool.Get(resolution, key);
 
     if (!fb.IsValid()) {
         sge::FramebufferConfig framebufferConfig;
@@ -682,7 +690,7 @@ sge::TemporaryFramebuffer sge::RenderContext::GetTemporaryFramebuffer(LLGL::Exte
         }
         framebufferConfig.resolution = resolution;
         framebufferConfig.samples = desc.samples;
-        fb = m_temp_framebuffer_pool.Add(key, CreateFramebuffer(framebufferConfig));
+        fb = m_temp_framebuffer_pool.Add(key, resolution, CreateFramebuffer(framebufferConfig));
         SGE_ASSERT(fb.IsValid());
     }
 
@@ -706,8 +714,12 @@ std::shared_ptr<sge::GpuVectorShape> sge::RenderContext::CreateVectorShape(const
         size_t partitionOffset = totalPartitions.size();
 
         sge::vector::ShapeData sd = sge::vector::BuildFromPath(layer.path, buildOpts);
+        const glm::vec2 layerSize = layer.customSize.value_or(sd.size);
+        gpuDesc.size = glm::max(gpuDesc.size, sd.origin + layerSize);
         gpuDesc.layers.push_back(GpuVectorShapeLayer {
-            .size = layer.customSize.value_or(sd.size),
+            .color = layer.color.as_vec4(),
+            .size = layerSize,
+            .origin = sd.origin,
             .partitionOffset = static_cast<uint32_t>(partitionOffset),
             .partitionCount = static_cast<uint32_t>(sd.partitions.size()),
             .bandHeight = sd.bandHeight,

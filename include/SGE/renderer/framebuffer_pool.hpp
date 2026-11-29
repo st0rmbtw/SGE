@@ -1,6 +1,7 @@
 #ifndef SGE_RENDERER_FRAMEBUFFER_POOL_HPP_
 #define SGE_RENDERER_FRAMEBUFFER_POOL_HPP_
 
+#include <SGE/renderer/types.hpp>
 #include <cstdint>
 #include <vector>
 
@@ -12,8 +13,6 @@
 
 namespace sge::internal {
     struct TemporaryFramebufferKey {
-        uint32_t width;
-        uint32_t height;
         long bindFlags;
         LLGL::Format format;
         LLGL::Format depthFormat;
@@ -22,8 +21,6 @@ namespace sge::internal {
 
     inline constexpr bool operator==(const sge::internal::TemporaryFramebufferKey& a, const sge::internal::TemporaryFramebufferKey& b) {
         return (
-            a.width == b.width &&
-            a.height == b.height &&
             a.bindFlags == b.bindFlags &&
             a.format == b.format &&
             a.depthFormat == b.depthFormat &&
@@ -37,8 +34,6 @@ template <>
 struct std::hash<sge::internal::TemporaryFramebufferKey> {
     size_t operator()(const sge::internal::TemporaryFramebufferKey& key) const noexcept {
         size_t hash = 255323;
-        sge::hash_combine(hash, key.width);
-        sge::hash_combine(hash, key.height);
         sge::hash_combine(hash, key.bindFlags);
         sge::hash_combine(hash, static_cast<int>(key.format));
         sge::hash_combine(hash, static_cast<int>(key.depthFormat));
@@ -52,6 +47,7 @@ namespace sge {
 struct PoolEntry {
     std::shared_ptr<sge::Framebuffer> framebuffer;
     sge::internal::TemporaryFramebufferKey key;
+    LLGL::Extent2D resolution{};
     uint32_t last_used_frame = 0;
     bool occupied = false;
 };
@@ -143,11 +139,13 @@ private:
 
 class TemporaryFramebufferPool {
 public:
-    TemporaryFramebuffer Get(const sge::internal::TemporaryFramebufferKey& key) {
-        SGE_ASSERT(key.width != 0 && key.height != 0);
+    TemporaryFramebuffer Get(LLGL::Extent2D requestedResolution, const sge::internal::TemporaryFramebufferKey& key) {
+        SGE_ASSERT(requestedResolution.width != 0 && requestedResolution.height != 0);
 
         for (auto& entry : m_entries) {
             if (!entry->occupied && entry->key == key) {
+                if (entry->resolution.width < requestedResolution.width ||
+                    entry->resolution.height < requestedResolution.height) continue;
                 entry->occupied = true;
                 entry->last_used_frame = m_current_frame;
                 return TemporaryFramebuffer(this, entry.get());
@@ -157,10 +155,11 @@ public:
         return TemporaryFramebuffer();
     }
 
-    TemporaryFramebuffer Add(const sge::internal::TemporaryFramebufferKey& key, sge::Framebuffer framebuffer) {
+    TemporaryFramebuffer Add(const sge::internal::TemporaryFramebufferKey& key, LLGL::Extent2D resolution, sge::Framebuffer framebuffer) {
         auto entry = std::make_unique<PoolEntry>();
         entry->framebuffer = std::make_shared<sge::Framebuffer>(std::move(framebuffer));
         entry->key = key;
+        entry->resolution = resolution;
         entry->last_used_frame = m_current_frame;
         entry->occupied = false;
 
