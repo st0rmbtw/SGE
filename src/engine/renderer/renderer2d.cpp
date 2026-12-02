@@ -153,20 +153,20 @@ void sge::Renderer2D::FlushBatches() {
         }
         if (!cur) break;
 
-        const uint32_t stateId = internal::SortKeyState(cur->runsSpan[cur->cursor].key);
+        const auto& run = cur->runsSpan[cur->cursor];
+        const uint32_t stateId = internal::SortKeyState(run.key);
         const auto& st = cur->states->Get(stateId);
 
-        for (const internal::BatchRun& run : cur->runsSpan) {
-            SubmitManyRaw(
-                cur->batch->GetMesh(),
-                cur->batch->GetMaterial(st.blendMode),
-                st.Resources(),
-                st.scissor,
-                cur->instancesBytes + run.first * cur->instanceStride,
-                cur->instanceStride,
-                run.count
-            );
-            cur->cursor += 1;
-        }
+        SubmitManyRaw(
+            cur->batch->GetMesh(),
+            cur->batch->GetMaterial(st.blendMode),
+            st.Resources(),
+            st.scissor,
+            cur->instancesBytes + run.first * cur->instanceStride,
+            cur->instanceStride,
+            run.count
+        );
+
+        cur->cursor += 1;
     }
 }
