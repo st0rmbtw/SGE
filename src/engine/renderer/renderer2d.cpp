@@ -33,18 +33,18 @@ void RadixSortStable(std::vector<SortItem>& a, std::vector<SortItem>& tmp) {
                 min_idx = i;
             }
         }
-        auto min_val = a[min_idx].key;
+        auto min_val = a[min_idx];
         a[min_idx] = a[0];
-        a[0].key = min_val;
+        a[0] = min_val;
 
         for (size_t i = 2; i < n; i++) {
-            auto k = a[i].key;
+            const SortItem item = a[i];
             auto j = i;
-            while (k < a[j - 1].key) {
+            while (item.key < a[j - 1].key) {
                 a[j] = a[j - 1];
                 j--;
             }
-            a[j].key = k;
+            a[j] = item;
         }
         return;
     }
