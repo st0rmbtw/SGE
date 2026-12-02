@@ -169,6 +169,4 @@ void sge::Renderer2D::FlushBatches() {
             cur->cursor += 1;
         }
     }
-
-    m_submissions.clear();
 }

@@ -37,7 +37,7 @@ struct Vertex {
 struct LineInstance {
     glm::vec2 start;
     glm::vec2 end;
-    glm::vec4 borderRadius;
+    glm::vec4 cornerRadius;
     float thickness;
     uint32_t colorPacked;
     uint32_t opacityFlags; // packed 16-bit opacity + flags
@@ -53,7 +53,6 @@ struct SpriteInstance {
     uint32_t colorPacked;
     uint32_t outlineColorPacked;
     uint32_t opacities; // packed two 16-bit floats
-    uint8_t flags;
 };
 
 struct NinePatchInstance {
@@ -69,7 +68,7 @@ struct NinePatchInstance {
 };
 
 struct VectorShapeInstance {
-    glm::vec2 pos;
+    glm::vec2 position;
     glm::vec2 worldSize;
     glm::vec2 shapeSize;
     float bandHeight;
@@ -80,7 +79,7 @@ struct VectorShapeInstance {
 };
 
 struct GlyphInstanceSDF {
-    glm::vec2 pos;
+    glm::vec2 position;
     glm::vec2 size;
     glm::vec2 textureSize;
     glm::vec2 uv;
@@ -98,7 +97,6 @@ struct ShapeInstance {
     uint32_t borderColorPacked;
     uint32_t opacities; // packed two 16-bit floats
     uint8_t shape;
-    uint8_t flags;
 };
 
 // #pragma pack(pop)

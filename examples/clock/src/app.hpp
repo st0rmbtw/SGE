@@ -24,13 +24,15 @@ protected:
     void OnRender(const std::shared_ptr<sge::GlfwWindow> &window) override;
 
     void OnWindowResized(const std::shared_ptr<sge::GlfwWindow>& window, int width, int height) override {
-        m_cameras[window->GetID()].set_viewport(glm::uvec2(width, height));
+        m_cameras[window->GetID()].set_viewport(sge::Size(width, height));
+        m_ui_camera.set_viewport(sge::Size(width, height));
     }
 
 private:
     void sync_time();
 
 private:
+    sge::Camera m_ui_camera;
     std::unordered_map<uint32_t, sge::Camera> m_cameras;
     std::shared_ptr<sge::Renderer2D> m_renderer;
     std::unique_ptr<sge::BatchGroup> m_draw_ctx;

@@ -1,11 +1,7 @@
 #include "common.slang"
 #include "sdf.slang"
 
-[vk::binding(2)]
-cbuffer GlobalUniformBuffer : register( b2 )
-{
-    GlobalUniforms uniforms;
-};
+[[vk::binding(0, 2)]] ConstantBuffer<PerView> u_PerView : register(b2);
 
 struct VSInput
 {
@@ -27,16 +23,11 @@ struct VSOutput
     float2 p : Point;
 };
 
-static const uint FLAG_UI = 1 << 0;
-
 [shader("vertex")]
 VSOutput VS(VSInput inp)
 {
     let flags = (inp.i_opacity_flags & 0xFF);
     let opacity = f16tof32((inp.i_opacity_flags >> 8) & 0xFFFF);
-
-    let is_ui = (flags & FLAG_UI) == FLAG_UI;
-    let proj  = is_ui ? uniforms.screen_projection : uniforms.view_projection;
 
     let d   = inp.i_end - inp.i_start;
     let len = length(d);
@@ -49,9 +40,11 @@ VSOutput VS(VSInput inp)
     let local0 = (inp.position - 0.5) * size;
     let pos0   = center + dir * local0.x + nrm * local0.y;
 
+    let proj  = u_PerView.ViewProjection;
+
     let pad = float2(
-        ceil(AA_RADIUS*2) / max(pixels_per_unit(proj, pos0, dir, uniforms.window_size), 1e-6),
-        ceil(AA_RADIUS*2) / max(pixels_per_unit(proj, pos0, nrm, uniforms.window_size), 1e-6),
+        ceil(AA_RADIUS*2) / max(pixels_per_unit(proj, pos0, dir, u_PerView.ViewportSize), 1e-6),
+        ceil(AA_RADIUS*2) / max(pixels_per_unit(proj, pos0, nrm, u_PerView.ViewportSize), 1e-6),
     );
 
     let local = (inp.position - 0.5) * (size + 2.0 * pad);

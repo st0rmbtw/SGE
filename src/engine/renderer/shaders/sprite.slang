@@ -1,10 +1,6 @@
 #include "common.slang"
 
-[vk::binding(2)]
-cbuffer GlobalUniformBuffer : register( b2 )
-{
-    GlobalUniforms uniforms;
-};
+[[vk::binding(0, 2)]] ConstantBuffer<PerView> u_PerView : register(b2);
 
 struct VSInput
 {
@@ -19,7 +15,6 @@ struct VSInput
     uint i_color : I_Color;
     uint i_outline_color : I_OutlineColor;
     uint i_opacities : I_Opacities; // Sprite opacity and outline opacity packed
-    uint i_flags : I_Flags;
 };
 
 struct VSOutput
@@ -30,8 +25,6 @@ struct VSOutput
     float2 uv : UV;
     nointerpolation float outline_thickness : OutlineThickness;
 };
-
-static const uint FLAG_UI = 1 << 0;
 
 [shader("vertex")]
 VSOutput VS(VSInput inp)
@@ -84,9 +77,7 @@ VSOutput VS(VSInput inp)
     let opacity = f16tof32(inp.i_opacities & 0xFFFF);
     let outline_opacity = f16tof32((inp.i_opacities >> 16) & 0xFFFF);
 
-    let is_ui = (inp.i_flags & FLAG_UI) == FLAG_UI;
-
-    let mvp = mul(is_ui ? uniforms.screen_projection : uniforms.view_projection, transform);
+    let mvp = mul(u_PerView.ViewProjection, transform);
     let uv_offset_scale = inp.i_uv_offset_scale;
 
     VSOutput outp;

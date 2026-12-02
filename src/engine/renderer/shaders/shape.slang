@@ -1,11 +1,7 @@
 #include "common.slang"
 #include "sdf.slang"
 
-[vk::binding(2)]
-cbuffer GlobalUniformBuffer : register( b2 )
-{
-    GlobalUniforms uniforms;
-};
+[[vk::binding(0, 2)]] ConstantBuffer<PerView> u_PerView : register(b2);
 
 struct VSInput
 {
@@ -20,7 +16,6 @@ struct VSInput
     uint i_border_color : I_BorderColor;
     uint i_opacities : I_Opacities; // Shape opacity and border opacity packed
     uint i_shape : I_Shape;
-    uint i_flags : I_Flags;
 };
 
 struct VSOutput
@@ -36,23 +31,20 @@ struct VSOutput
     nointerpolation uint shape : Shape;
 };
 
-static const uint FLAG_UI = 1 << 0;
-
 static const uint SHAPE_CIRCLE = 1;
 static const uint SHAPE_ARC = 2;
 
 [shader("vertex")]
 VSOutput VS(VSInput inp)
 {
-    let is_ui = (inp.i_flags & FLAG_UI) == FLAG_UI;
-    let proj = is_ui ? uniforms.screen_projection : uniforms.view_projection;
+    let proj = u_PerView.ViewProjection;
 
     let center = inp.i_position.xy + (0.5 - inp.i_offset) * inp.i_size;
     var local = (inp.position - 0.5) * inp.i_size;
 
     let pad = float2(
-        ceil(AA_RADIUS*2) / max(pixels_per_unit(proj, center + local, float2(1, 0), uniforms.window_size), 1e-6),
-        ceil(AA_RADIUS*2) / max(pixels_per_unit(proj, center + local, float2(0, 1), uniforms.window_size), 1e-6)
+        ceil(AA_RADIUS*2) / max(pixels_per_unit(proj, center + local, float2(1, 0), u_PerView.ViewportSize), 1e-6),
+        ceil(AA_RADIUS*2) / max(pixels_per_unit(proj, center + local, float2(0, 1), u_PerView.ViewportSize), 1e-6)
     ); // 1px margin
     local = (inp.position - 0.5) * (inp.i_size + 2.0 * pad);
 

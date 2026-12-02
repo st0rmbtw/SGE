@@ -22,7 +22,7 @@ namespace Draw {
             .color = rect.color,
             .borderColor = rect.borderColor,
             .borderThickness = rect.borderThickness,
-            .borderRadius = rect.borderRadius,
+            .borderRadius = rect.cornerRadius,
             .anchor = rect.anchor,
             .type = Shape::Rect
         });
@@ -35,7 +35,7 @@ namespace Draw {
             .color = circle.color,
             .borderColor = circle.borderColor,
             .borderThickness = circle.borderThickness,
-            .borderRadius = BorderRadius::Absolute(0.0),
+            .borderRadius = CornerRadius::Absolute(0.0),
             .anchor = circle.anchor,
             .type = Shape::Circle
         });
@@ -48,19 +48,24 @@ namespace Draw {
             .color = arc.color,
             .borderColor = sge::color::TRANSPARENT,
             .borderThickness = arc.innerRadius,
-            .borderRadius = BorderRadius::Absolute(arc.startAngle, arc.endAngle, 0.0f, 0.0f),
+            .borderRadius = CornerRadius::Absolute(arc.startAngle, arc.endAngle, 0.0f, 0.0f),
             .anchor = arc.anchor,
             .type = Shape::Arc
         });
     }
 
-    inline DrawCall<LineDrawData> Line(glm::vec2 start, glm::vec2 end, float thickness, const sge::LinearRgba& color, BorderRadius borderRadius = BorderRadius()) {
+    inline DrawCall<LineDrawData> Line(glm::vec2 start, glm::vec2 end, float thickness, const sge::LinearRgba& color, CornerRadius borderRadius = CornerRadius()) {
+        glm::vec4 radius = glm::vec4(borderRadius.values());
+        if (borderRadius.is_relative()) {
+            radius = glm::vec4(borderRadius.values()) * thickness / 100.0f;
+        }
+
         return DrawCall(LineDrawData {
             .start = start,
             .end = end,
             .thickness = thickness,
             .color = color,
-            .borderRadius = borderRadius
+            .cornerRadius = radius
         });
     }
 

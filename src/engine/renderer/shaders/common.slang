@@ -1,10 +1,11 @@
-struct GlobalUniforms
+struct PerView
 {
-    float4x4 screen_projection;
-    float4x4 view_projection;
-    float4x4 inv_view_projection;
-    float2 camera_position;
-    uint2 window_size;
+    float4x4 View;
+    float4x4 Projection;
+    float4x4 ViewProjection;
+    float4x4 InvViewProjection;
+    float2 CameraPosition;
+    uint2 ViewportSize;
 };
 
 float4 UnpackRGBA8Unorm(uint packed)

@@ -128,14 +128,14 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow> &window) {
             const glm::vec2 position = glm::vec2(boundingBox.x, boundingBox.y);
             const glm::vec2 size = glm::vec2(boundingBox.width, boundingBox.height);
             const sge::LinearRgba color = sge::LinearRgba(config->backgroundColor.r / 255.0f, config->backgroundColor.g / 255.0f, config->backgroundColor.b / 255.0f, config->backgroundColor.a / 255.0f);
-            const sge::BorderRadius cornerRadius = sge::BorderRadius::Absolute(config->cornerRadius.topLeft, config->cornerRadius.topRight, config->cornerRadius.bottomLeft, config->cornerRadius.bottomRight);
+            const sge::CornerRadius cornerRadius = sge::CornerRadius::Absolute(config->cornerRadius.topLeft, config->cornerRadius.topRight, config->cornerRadius.bottomLeft, config->cornerRadius.bottomRight);
 
             m_draw_ctx->Draw(sge::Draw::Rect(position, {
                 .size = size,
                 .color = color,
                 .borderThickness = 0.0f,
                 .borderColor = color,
-                .borderRadius = cornerRadius,
+                .cornerRadius = cornerRadius,
                 .anchor = sge::Anchor::TopLeft
             }));
         } break;
@@ -144,7 +144,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow> &window) {
 
             const sge::LinearRgba color = sge::LinearRgba(config->color.r / 255.0f, config->color.g / 255.0f, config->color.b / 255.0f, config->color.a / 255.0f);
 
-            const sge::BorderRadius cornerRadius = sge::BorderRadius::Absolute(0.0f);
+            const sge::CornerRadius cornerRadius = sge::CornerRadius::Absolute(0.0f);
 
             // Left border
             if (config->width.left > 0) {
@@ -156,7 +156,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow> &window) {
                     .color = color,
                     .borderThickness = 0.0f,
                     .borderColor = sge::color::BLACK,
-                    .borderRadius = cornerRadius,
+                    .cornerRadius = cornerRadius,
                     .anchor = sge::Anchor::TopLeft
                 }));
             }
@@ -170,7 +170,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow> &window) {
                     .color = color,
                     .borderThickness = 0.0f,
                     .borderColor = sge::color::BLACK,
-                    .borderRadius = cornerRadius,
+                    .cornerRadius = cornerRadius,
                     .anchor = sge::Anchor::TopLeft
                 }));
             }
@@ -184,7 +184,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow> &window) {
                     .color = color,
                     .borderThickness = 0.0f,
                     .borderColor = sge::color::BLACK,
-                    .borderRadius = cornerRadius,
+                    .cornerRadius = cornerRadius,
                     .anchor = sge::Anchor::TopLeft
                 }));
             }
@@ -199,7 +199,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow> &window) {
                     .color = color,
                     .borderThickness = 0.0f,
                     .borderColor = sge::color::BLACK,
-                    .borderRadius = cornerRadius,
+                    .cornerRadius = cornerRadius,
                     .anchor = sge::Anchor::TopLeft
                 }));
             }
@@ -270,7 +270,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow> &window) {
         .color = sge::LinearRgba(0.2f, 0.2f, 0.9f),
         .borderThickness = 2.0f,
         .borderColor = sge::color::BLUE,
-        .borderRadius = sge::BorderRadius::Absolute(14.0f)
+        .cornerRadius = sge::CornerRadius::Absolute(14.0f)
     }));
 
     sge::RichText text = sge::rich_text("Hello", 80.f, sge::color::WHITE);

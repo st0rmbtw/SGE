@@ -67,7 +67,6 @@ public:
         m_proj_dirty = true;
         m_viewport.width = width;
         m_viewport.height = height;
-        m_screen_projection_matrix = glm::ortho(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f);
         update_projection_area();
     }
 
@@ -109,11 +108,6 @@ public:
     inline const glm::mat4x4& get_view_projection_matrix() const noexcept {
         compute_projection_and_view_matrix();
         return m_view_proj_matrix;
-    }
-
-    [[nodiscard]]
-    inline const glm::mat4x4& get_screen_projection_matrix() const noexcept {
-        return m_screen_projection_matrix;
     }
 
     [[nodiscard]]
@@ -165,7 +159,6 @@ private:
 
 private:
     mutable glm::mat4x4 m_projection_matrix = glm::identity<glm::mat4>();
-    mutable glm::mat4x4 m_screen_projection_matrix = glm::identity<glm::mat4>();
     mutable glm::mat4x4 m_view_matrix = glm::identity<glm::mat4>();
     mutable glm::mat4x4 m_inv_view_proj_matrix = glm::identity<glm::mat4>();
     mutable glm::mat4x4 m_view_proj_matrix = glm::identity<glm::mat4>();

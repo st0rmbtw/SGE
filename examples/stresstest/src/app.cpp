@@ -8,13 +8,16 @@
 #include <SGE/renderer/context.hpp>
 #include <SGE/renderer/draw.hpp>
 #include <SGE/renderer/glfw_window.hpp>
+#include <SGE/renderer/material.hpp>
 #include <SGE/renderer/renderer.hpp>
+#include <SGE/renderer/types.hpp>
 #include <SGE/time/stopwatch.hpp>
 #include <SGE/time/time.hpp>
 #include <SGE/types/anchor.hpp>
 #include <SGE/types/color.hpp>
 #include <SGE/types/shape.hpp>
 #include <SGE/types/window_settings.hpp>
+#include <SGE/utils/data.hpp>
 #include <SGE/utils/random.hpp>
 
 #include <LLGL/Timer.h>
@@ -105,12 +108,31 @@ void App::DrawContent(LLGL::Extent2D viewport) {
                 m_draw_ctx->Draw(sge::Draw::Line(start, end, 1.0f, color));
             }
         } else {
+            auto& b = m_draw_ctx->Batch<sge::LineBatch>();
+
+            auto* instancesDst = m_renderer->BeginInstances<sge::LineInstance>(b.GetMesh(), b.GetMaterial(sge::BlendMode::AlphaBlend), m_instance_count);
+
             for (uint32_t i = 0; i < m_instance_count; ++i) {
                 const glm::vec2 size = sge::Random::UVec2(m_size_from, m_size_to);
                 const glm::vec2 start = sge::Random::UVec2(glm::uvec2(0), glm::uvec2(viewport.width, viewport.height));
                 const glm::vec2 end = start + size;
-                m_draw_ctx->Draw(sge::Draw::Line(start, end, 1.0f, m_custom_color));
+
+                auto call = sge::Draw::Line(start, end, 1.0f, m_custom_color);
+                uint32_t r11 = sge::f32_to_f11(m_custom_color.r);
+                uint32_t g11 = sge::f32_to_f11(m_custom_color.g);
+                uint32_t b10 = sge::f32_to_f10(m_custom_color.b);
+                uint32_t colorPacked = (b10 << 22) | (g11 << 11) | r11;
+                uint32_t opacityAndFlags = (sge::f32_to_f16(m_custom_color.a) << 8);
+
+                instancesDst->start = start;
+                instancesDst->end = end;
+                instancesDst->cornerRadius = glm::vec4(0.0f);
+                instancesDst->thickness = 1.0f;
+                instancesDst->colorPacked = colorPacked;
+                instancesDst->opacityFlags = opacityAndFlags;
+                instancesDst++;
             }
+            m_renderer->EndInstances();
         }
     } else if (m_batch_type == BatchType::Shape) {
         if (m_coloring == Coloring::Random) {

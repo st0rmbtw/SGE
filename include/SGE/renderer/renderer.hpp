@@ -40,12 +40,13 @@ class Path;
 class GpuVectorShape;
 struct VectorShapeDesc;
 
-struct alignas(16) GlobalUniforms {
-    glm::mat4 screen_projection_matrix;
+struct alignas(16) PerViewConstants {
+    glm::mat4 view_matrix;
+    glm::mat4 projection_matrix;
     glm::mat4 view_projection_matrix;
     glm::mat4 inv_view_proj_matrix;
     glm::vec2 camera_position;
-    glm::uvec2 window_size;
+    glm::uvec2 viewport_size;
 };
 
 class Renderer {
@@ -125,6 +126,14 @@ public:
         uint32_t instanceCount
     );
 
+    template <typename TInstance>
+    TInstance* BeginInstances(Ref<Mesh> mesh, Ref<Material> material, uint32_t count) {
+        return static_cast<TInstance*>(BeginInstances(std::move(mesh), std::move(material), sizeof(TInstance), count));
+    }
+
+    void* BeginInstances(Ref<Mesh> mesh, Ref<Material> material, size_t instanceSize, uint32_t instanceCount);
+    void EndInstances();
+
     Ref<Mesh> CreateMesh(const sge::MeshDesc& desc) {
         return Ref<Mesh>::Create(*m_context, desc);
     }
@@ -151,8 +160,8 @@ public:
     }
 
     [[nodiscard]]
-    inline const Ref<LLGL::Buffer>& GlobalUniformBuffer() const noexcept {
-        return m_uniform_buffer;
+    inline const Ref<LLGL::Buffer>& PerViewConstantBuffer() const noexcept {
+        return m_per_view_cbuffer;
     }
 
     [[nodiscard]]
@@ -274,6 +283,7 @@ protected:
     std::vector<InstanceData> m_instance_datas;
 
     std::vector<MeshBatchSubmission> m_batch_submissions;
+    std::vector<LLGL::Buffer*> m_mapped_buffers;
 
     sge::Ref<Mesh> m_fullscreen_triangle_mesh;
 
@@ -297,7 +307,7 @@ protected:
     Ref<LLGL::PipelineState> m_blit_pipeline;
     Ref<LLGL::RenderPass> m_blit_render_pass;
 
-    Ref<LLGL::Buffer> m_uniform_buffer;
+    Ref<LLGL::Buffer> m_per_view_cbuffer;
 
     Ref<sge::Mesh> m_2d_batch_mesh;
 

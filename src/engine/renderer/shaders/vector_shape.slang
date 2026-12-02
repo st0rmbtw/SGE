@@ -1,10 +1,6 @@
 #include "common.slang"
 
-[vk::binding(2)]
-cbuffer GlobalUniformBuffer : register( b2 )
-{
-    GlobalUniforms uniforms;
-};
+[[vk::binding(0, 2)]] ConstantBuffer<PerView> u_PerView : register(b2);
 
 struct VSInput
 {
@@ -31,20 +27,17 @@ struct VSOutput
     nointerpolation uint partition_count : PartitionCount;
 };
 
-static const uint FLAG_UI = 1 << 0;
-
 [shader("vertex")]
 VSOutput VS(VSInput inp)
 {
     let flags = (inp.i_opacity_flags & 0xFF);
     let opacity = f16tof32((inp.i_opacity_flags >> 8) & 0xFFFF);
 
-    let is_ui = (flags & FLAG_UI) == FLAG_UI;
-    let mvp = is_ui ? uniforms.screen_projection : uniforms.view_projection;
+    let mvp = u_PerView.ViewProjection;
 
     let position = mad(inp.position, inp.i_size, inp.i_position);
 
-    let half_vp = float2(uniforms.window_size) * 0.5;
+    let half_vp = float2(u_PerView.ViewportSize) * 0.5;
     let ppw = float2(length(mul(mvp, float4(1, 0, 0, 0)).xy * half_vp), length(mul(mvp, float4(0, 1, 0, 0)).xy * half_vp));
     let world_pad = 1.0 / max(ppw, float2(1e-6, 1e-6));                  // 1 pixel in world units
     let shape_per_world = inp.i_shape_size / max(inp.i_size, float2(1e-6, 1e-6));

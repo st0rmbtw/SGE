@@ -23,7 +23,7 @@ namespace Shape {
     };
 }
 
-class BorderRadius {
+class CornerRadius {
 public:
     enum class Type : uint8_t {
         Absolute = 0,
@@ -31,34 +31,34 @@ public:
     };
 
 public:
-    BorderRadius() = default;
+    CornerRadius() = default;
 
-    explicit BorderRadius(Type type, glm::vec4 values) : 
+    explicit CornerRadius(Type type, glm::vec4 values) : 
         m_values(values),
         m_type(type) {}
 
-    static inline BorderRadius Relative(glm::vec4 values) {
-        return BorderRadius(Type::Relative, values);
+    static inline CornerRadius Relative(glm::vec4 values) {
+        return CornerRadius(Type::Relative, values);
     }
 
-    static inline BorderRadius Relative(float top_left, float top_right, float bottom_left, float bottom_right) {
-        return BorderRadius(Type::Relative, glm::vec4(top_left, top_right, bottom_left, bottom_right));
+    static inline CornerRadius Relative(float topLeft, float topRight, float bottomLeft, float bottomRight) {
+        return CornerRadius(Type::Relative, glm::vec4(topLeft, topRight, bottomLeft, bottomRight));
     }
 
-    static inline BorderRadius Relative(float all) {
-        return BorderRadius(Type::Relative, glm::vec4(all));
+    static inline CornerRadius Relative(float all) {
+        return CornerRadius(Type::Relative, glm::vec4(all));
     }
 
-    static inline BorderRadius Absolute(glm::vec4 values) {
-        return BorderRadius(Type::Absolute, values);
+    static inline CornerRadius Absolute(glm::vec4 values) {
+        return CornerRadius(Type::Absolute, values);
     }
 
-    static inline BorderRadius Absolute(float top_left, float top_right, float bottom_left, float bottom_right) {
-        return BorderRadius(Type::Absolute, glm::vec4(top_left, top_right, bottom_left, bottom_right));
+    static inline CornerRadius Absolute(float topLeft, float topRight, float bottomLeft, float bottomRight) {
+        return CornerRadius(Type::Absolute, glm::vec4(topLeft, topRight, bottomLeft, bottomRight));
     }
 
-    static inline BorderRadius Absolute(float all) {
-        return BorderRadius(Type::Absolute, glm::vec4(all));
+    static inline CornerRadius Absolute(float all) {
+        return CornerRadius(Type::Absolute, glm::vec4(all));
     }
 
 public:
@@ -83,26 +83,25 @@ public:
     }
 
 private:
-    glm::vec4 m_values = glm::vec4(0);
-    Type m_type = Type::Absolute;
+    glm::vec4 m_values{ 0 };
+    Type m_type{ Type::Absolute };
 };
 
 struct ShapeCircle {
-    float radius = 0.0f;
-    LinearRgba color = sge::color::WHITE;
-    float borderThickness = 0.0f;
-    LinearRgba borderColor = sge::color::TRANSPARENT;
-    Anchor anchor = sge::Anchor::Center;
+    float radius{ 0.0f };
+    LinearRgba color{ sge::color::WHITE };
+    float borderThickness{ 0.0f };
+    LinearRgba borderColor{ sge::color::TRANSPARENT };
+    Anchor anchor{ sge::Anchor::Center };
 };
 
 struct ShapeRect {
-    glm::vec2 size = glm::vec2(0.0f);
-    LinearRgba color = sge::color::WHITE;
-    float borderThickness = 0.0f;
-    LinearRgba borderColor = sge::color::TRANSPARENT;
-    // [topLeft, topRight, bottomLeft, bottomRight]
-    BorderRadius borderRadius{};
-    Anchor anchor = sge::Anchor::Center;
+    glm::vec2 size{ 0.0f };
+    LinearRgba color{ sge::color::WHITE };
+    float borderThickness{ 0.0f };
+    LinearRgba borderColor{ sge::color::TRANSPARENT };
+    CornerRadius cornerRadius{};
+    Anchor anchor{ sge::Anchor::Center };
 };
 
 struct ShapeArc {
@@ -113,7 +112,7 @@ struct ShapeArc {
     /// @note In radians
     float endAngle;
     sge::LinearRgba color;
-    Anchor anchor = sge::Anchor::Center;
+    Anchor anchor{ sge::Anchor::Center };
 };
 
 struct ShapeLine {

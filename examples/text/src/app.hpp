@@ -26,6 +26,7 @@ private:
 
 private:
     sge::Camera m_camera;
+    sge::Camera m_ui_camera;
     sge::FontVector m_font;
     sge::Font m_font_sdf;
     std::shared_ptr<sge::Renderer2D> m_renderer;

@@ -63,6 +63,9 @@ bool App::OnInit() {
     m_cameras[window->GetID()] = sge::Camera(resolution, sge::CameraConfig { .origin = sge::CameraOrigin::TopLeft });
     m_cameras[window->GetID()].set_samples(m_config.samples);
 
+    m_ui_camera = sge::Camera(resolution, sge::CameraConfig { .origin = sge::CameraOrigin::TopLeft });
+    m_ui_camera.set_samples(m_config.samples);
+
     m_renderer = std::make_shared<sge::Renderer2D>(GetRenderContext());
     m_draw_ctx = std::make_unique<sge::BatchGroup>(m_renderer);
 
@@ -158,7 +161,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
         .color = sge::LinearRgba(0.0f, 0.0f, 0.0f),
         .borderThickness = CLOCK_BORDER_WIDTH * background_size.x / 2.0f,
         .borderColor = sge::LinearRgba(0x3B, 0x40, 0x43),
-        .borderRadius = sge::BorderRadius::Absolute(radius)
+        .cornerRadius = sge::CornerRadius::Absolute(radius)
     }));
 
     {
@@ -170,7 +173,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
         m_draw_ctx->Draw(sge::Draw::Rect(center, {
             .size = size,
             .color = sge::LinearRgba(0x05, 0x0C, 0x0B),
-            .borderRadius = sge::BorderRadius::Absolute(radius - padding)
+            .cornerRadius = sge::CornerRadius::Absolute(radius - padding)
         }));
 
         m_draw_ctx->Draw(sge::Draw::Circle(center, {
@@ -193,7 +196,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
             glm::vec2 start = center - dir * (size * 0.5f - CLOCK_FACE_PADDING * size * 0.5f - (size * CLOCK_TICKS_LENGTH) * 0.2f);
             glm::vec2 line_dir = dir * (size * CLOCK_TICKS_LENGTH - (size * CLOCK_TICKS_LENGTH) * 0.2f);
 
-            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir, tick_thickness, sge::LinearRgba(0xFF, 0xFF, 0xFF), sge::BorderRadius::Relative(50.0f)));
+            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir, tick_thickness, sge::color::WHITE, sge::CornerRadius::Relative(50.0f)));
         }
 
         for (int i = 0; i < 12; ++i) {
@@ -208,7 +211,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
             glm::vec2 start = center - dir * (size * 0.5f - CLOCK_FACE_PADDING * size * 0.5f + (size * CLOCK_TICKS_LENGTH) * 0.2f);
             glm::vec2 line_dir = dir * (size * CLOCK_TICKS_LENGTH);
 
-            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir, tick_thickness, sge::LinearRgba(0xFF, 0xFF, 0xFF), sge::BorderRadius::Relative(50.0f)));
+            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir, tick_thickness, sge::color::WHITE, sge::CornerRadius::Relative(50.0f)));
         }
         m_draw_ctx->EndOrderMode();
 
@@ -240,7 +243,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
             const glm::vec2 start = glm::vec2(center - line_dir * CLOCK_HAND_OFFSET * size.x);
             const float length = hand_length - CLOCK_HOUR_HAND_OFFSET * size.x;
 
-            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir * length, hand_thickness, sge::color::WHITE, sge::BorderRadius::Relative(50.0f)));
+            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir * length, hand_thickness, sge::color::WHITE, sge::CornerRadius::Relative(50.0f)));
         }
 
         // Minute hand
@@ -252,7 +255,7 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
             const glm::vec2 start = glm::vec2(center - line_dir * CLOCK_HAND_OFFSET * size.x);
             const float length = hand_length - CLOCK_MINUTE_HAND_OFFSET * size.x;
 
-            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir * length, hand_thickness, sge::color::WHITE, sge::BorderRadius::Relative(50.0f)));
+            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir * length, hand_thickness, sge::color::WHITE, sge::CornerRadius::Relative(50.0f)));
         }
 
         // Second hand
@@ -264,14 +267,9 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
             const glm::vec2 start = center - line_dir * CLOCK_HAND_OFFSET * size.x;
             const float length = hand_length - CLOCK_SECOND_HAND_OFFSET * size.x;
 
-            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir * length, hand_thickness, sge::LinearRgba(0xDA, 0x30, 0x3B), sge::BorderRadius::Relative(50.0f)));
+            m_draw_ctx->Draw(sge::Draw::Line(start, start + line_dir * length, hand_thickness, sge::LinearRgba(0xDA, 0x30, 0x3B), sge::CornerRadius::Relative(50.0f)));
         }
     }
-
-    m_draw_ctx->Draw(
-        sge::Draw::TextSdf(sge::TempFormat("{:.2f} ms", Time::DeltaSeconds() * 1000.0f), 18.0f, sge::LinearRgba(1.0f, 0.0f, 0.0f), glm::vec2(10, window->GetHeight() - 30), sge::TextAlignment::Bottom, sge::GetDefaultFont())
-            .WithCustomFlags(sge::BatchFlags::UI)
-    );
 
     m_draw_ctx->Submit();
     m_renderer->FlushBatches();
@@ -282,6 +280,17 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
         float green = ((float)0xC8) / 255.0f;
         float blue = ((float)0xD3) / 255.0f;
         m_renderer->Clear(LLGL::ClearValue(red, green, blue, 1.0f));
+    }
+    m_renderer->EndPass();
+
+    m_draw_ctx->Draw(
+        sge::Draw::TextSdf(sge::TempFormat("{:.2f} ms", Time::DeltaSeconds() * 1000.0f), 18.0f, sge::LinearRgba(1.0f, 0.0f, 0.0f), glm::vec2(10, window->GetHeight() - 30), sge::TextAlignment::Bottom, sge::GetDefaultFont())
+    );
+    m_draw_ctx->Submit();
+
+    m_renderer->BeginPass(window, m_ui_camera);
+    {
+        m_renderer->FlushBatches();
     }
     m_renderer->EndPass();
 

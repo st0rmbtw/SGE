@@ -55,6 +55,7 @@ private:
         for (const internal::BatchSubmission& s : m_submissions) {
             s.batch->Reset();
         }
+        m_submissions.clear();
     }
 
 private:

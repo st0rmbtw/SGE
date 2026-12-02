@@ -135,10 +135,6 @@ enum class TextAlignment : uint8_t {
     Bottom = 2
 };
 
-enum class BatchFlags : uint8_t {
-    UI = 0
-};
-
 struct SpriteBatchDesc {
     sge::Ref<LLGL::Shader> customPixelShader = nullptr;
     bool enableScissor = false;
@@ -176,13 +172,10 @@ struct DrawState {
     sge::IRect scissor;
     uint32_t order;
     sge::BlendMode blendMode;
-    std::optional<sge::BitFlags<BatchFlags>> customFlags;
 };
 
 class IBatch : public RefCounted {
 protected:
-    using FlagsType = sge::BitFlags<BatchFlags>;
-
     IBatch() = default;
 
 public:
@@ -216,22 +209,13 @@ protected:
     }
 
 public:
-    void SetGlobalFlags(FlagsType flags) noexcept {
-        m_flags = flags;
-    }
-
     void Reset() {
         Clear();
-    }
-
-    FlagsType GetFlags() const noexcept {
-        return m_flags;
     }
 
 protected:
     sge::internal::DrawStateTable m_states;
     std::vector<internal::BatchRun> m_runs;
-    FlagsType m_flags;
 };
 
 class SpriteBatch final : public IBatch {
@@ -316,9 +300,9 @@ private:
 struct LineDrawData {
     glm::vec2 start;
     glm::vec2 end;
-    float thickness = 1.0f;
-    sge::LinearRgba color = sge::color::WHITE;
-    BorderRadius borderRadius = BorderRadius();
+    float thickness{ 1.0f };
+    sge::LinearRgba color{ sge::color::WHITE };
+    glm::vec4 cornerRadius{ 0.0f };
 };
 
 class LineBatch final : public IBatch {
@@ -406,7 +390,7 @@ struct ShapeDrawData {
     sge::LinearRgba color;
     sge::LinearRgba borderColor;
     float borderThickness;
-    BorderRadius borderRadius = BorderRadius();
+    CornerRadius borderRadius = CornerRadius();
     sge::Anchor anchor = sge::Anchor::Center;
     sge::Shape::Type type;
 };
@@ -517,18 +501,8 @@ public:
         return *this;
     }
 
-    DrawCall& WithCustomFlags(std::optional<sge::BitFlags<BatchFlags>> flags) & {
-        m_flags = flags;
-        return *this;
-    }
-
     DrawCall WithCustomOrder(sge::Order order) && {
         m_order = order;
-        return std::move(*this);
-    }
-
-    DrawCall WithCustomFlags(std::optional<sge::BitFlags<BatchFlags>> flags) && {
-        m_flags = flags;
         return std::move(*this);
     }
 
@@ -542,15 +516,9 @@ public:
         return m_order;
     };
 
-    [[nodiscard]]
-    std::optional<sge::BitFlags<BatchFlags>> GetCustomFlags() const noexcept {
-        return m_flags;
-    };
-
 private:
     Item m_item;
     sge::Order m_order = sge::Order();
-    std::optional<sge::BitFlags<BatchFlags>> m_flags = std::nullopt;
 };
 
 // Utility template struct for mapping a drawable item to the batch that renders it.
@@ -599,7 +567,6 @@ public:
             state.scissor = {};
         state.order = GetOrder();
         state.blendMode = GetCurrentBlendMode().value_or(sge::BlendMode::AlphaBlend);
-        state.customFlags = std::nullopt;
         Batch<typename BatchFor<Item>::type>().Add(item, state);
         return state.order;
     }
@@ -608,7 +575,6 @@ public:
     uint32_t Draw(const DrawCall<Item>& call) {
         const auto& item = call.GetItem();
         auto order = call.GetCustomOrder();
-        auto flags = call.GetCustomFlags();
 
         DrawState state;
         if (auto* currentScissor = GetCurrentScissor())
@@ -618,7 +584,6 @@ public:
 
         state.order = GetOrder(order);
         state.blendMode = GetCurrentBlendMode().value_or(sge::BlendMode::AlphaBlend);
-        state.customFlags = flags;
 
         using WithoutCvRef = std::remove_cvref_t<Item>;
         using PureType = std::remove_pointer_t<WithoutCvRef>;

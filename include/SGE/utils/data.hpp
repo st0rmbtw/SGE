@@ -11,6 +11,11 @@ inline std::span<const std::byte> as_bytes(const R& range) {
     return std::as_bytes(std::span(range));
 }
 
+template <typename T>
+inline std::span<const T> as_single(const T& element) {
+    return std::span<const T>(&element, 1);
+}
+
 // Converts a 32-bit float to an unsigned 11-bit float (5-bit exp, 6-bit mantissa)
 inline uint32_t f32_to_f11(float val) {
     // Clamp negatives to 0 and NaNs/Infs safely

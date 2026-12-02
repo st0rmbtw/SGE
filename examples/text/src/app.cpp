@@ -232,12 +232,6 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
     m_draw_ctx->Draw(sge::Draw::TextVector(text, glm::vec2(0.0f), sge::TextAlignment::Top, font));
     m_draw_ctx->Draw(sge::Draw::TextSdf(text, glm::vec2(text_width + 50.0f, 0.0f), sge::TextAlignment::Top, font_sdf));
 
-    const float fps = 1.0 / sge::Time::DeltaSeconds();
-    m_draw_ctx->Draw(
-        sge::Draw::TextVector(sge::rich_text(sge::TempFormat("FPS: {:.0f}", fps), 16.f, sge::color::YELLOW), glm::vec2(15, window->GetHeight() - 30), sge::TextAlignment::Top, font)
-            .WithCustomFlags(sge::BatchFlags::UI)
-    );
-
     auto framebuffer = GetRenderContext()->GetTemporaryFramebuffer(m_scene_resolution);
 
     sge::TextureWithSampler framebufferTexture;
@@ -251,17 +245,26 @@ void App::OnRender(const std::shared_ptr<sge::GlfwWindow>& window) {
 
     m_renderer->Begin();
     {
+        m_draw_ctx->Submit();
+
         m_renderer->BeginPass(*framebuffer.GetRenderTarget(), m_camera);
         {
             m_renderer->Clear(LLGL::ClearValue(float(22)/0xFF, float(22)/0xFF, float(22)/0xFF, 1.f));
-            m_draw_ctx->Submit();
             m_renderer->FlushBatches();
         }
         m_renderer->EndPass();
 
-        m_renderer->BeginPass(window, m_camera);
+        const float fps = 1.0 / sge::Time::DeltaSeconds();
+        m_draw_ctx->Draw(
+            sge::Draw::TextVector(sge::rich_text(sge::TempFormat("FPS: {:.0f}", fps), 16.f, sge::color::YELLOW), glm::vec2(15, window->GetHeight() - 30), sge::TextAlignment::Top, font)
+        );
+        m_draw_ctx->Submit();
+
+        m_renderer->BeginPass(window, m_ui_camera);
         {
             m_renderer->Clear(LLGL::ClearValue(0.0f, 0.0f, 0.0f, 1.f));
+
+            m_renderer->FlushBatches();
 
             #if SGE_IMGUI_ENABLED
             sge::TextureWithSampler texture;

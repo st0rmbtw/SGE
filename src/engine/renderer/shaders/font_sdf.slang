@@ -1,10 +1,6 @@
 #include "common.slang"
 
-[vk::binding(2)]
-cbuffer GlobalUniformBuffer : register( b2 )
-{
-    GlobalUniforms uniforms;
-};
+[[vk::binding(0, 2)]] ConstantBuffer<PerView> u_PerView : register(b2);
 
 struct VSInput
 {
@@ -26,24 +22,19 @@ struct VSOutput
     nointerpolation float4 color : Color;
 };
 
-static const uint FLAG_UI = 1 << 0;
-
 [shader("vertex")]
 VSOutput VS(VSInput inp)
 {
     let flags = (inp.i_opacity_flags & 0xFF);
     let opacity = f16tof32((inp.i_opacity_flags >> 8) & 0xFFFF);
 
-    let is_ui = (flags & FLAG_UI) == FLAG_UI;
-
-    let mvp = is_ui ? uniforms.screen_projection : uniforms.view_projection;
     let position = inp.i_position + inp.position * inp.i_size;
     let uv = inp.i_uv + inp.position * inp.i_tex_size;
 
     VSOutput outp;
     outp.color = float4(UnpackR11G11B10Float(inp.i_color), opacity);
     outp.uv = uv;
-    outp.position = mul(mvp, float4(position, 0.0, 1.0));
+    outp.position = mul(u_PerView.ViewProjection, float4(position, 0.0, 1.0));
     outp.position.z = 1.0f;
 
 	return outp;

@@ -75,7 +75,7 @@ sge::Renderer::Renderer(const std::shared_ptr<RenderContext>& context) : m_conte
     m_command_buffer = m_context->GetCommandBuffer();
     m_command_queue = m_context->GetCommandQueue();
 
-    m_uniform_buffer = m_context->CreateConstantBuffer(sizeof(GlobalUniforms), "Uniforms Buffer");
+    m_per_view_cbuffer = m_context->CreateConstantBuffer(sizeof(PerViewConstants), "PerView ConstantBuffer");
 
     const glm::vec2 vertices[] = {
         glm::vec2(-1.0f, 1.0f),  glm::vec2(0.0f, 0.0f),
@@ -122,15 +122,16 @@ void sge::Renderer::BeginPass(LLGL::RenderTarget& target, const Camera& camera) 
 
     m_context->PushRenderTarget(&target);
 
-    auto global_uniforms = GlobalUniforms {
-        .screen_projection_matrix = camera.get_screen_projection_matrix(),
+    auto perViewConstants = PerViewConstants {
+        .view_matrix = camera.get_view_matrix(),
+        .projection_matrix = camera.get_projection_matrix(),
         .view_projection_matrix = camera.get_view_projection_matrix(),
         .inv_view_proj_matrix = camera.get_inv_view_projection_matrix(),
         .camera_position = camera.transform().translation,
-        .window_size = camera.viewport()
+        .viewport_size = camera.viewport()
     };
 
-    m_command_buffer->UpdateBuffer(*m_uniform_buffer, 0, &global_uniforms, sizeof(global_uniforms));
+    m_command_buffer->UpdateBuffer(*m_per_view_cbuffer, 0, &perViewConstants, sizeof(perViewConstants));
 
     m_command_buffer->BeginRenderPass(target);
     m_command_buffer->SetViewport(target.GetResolution());
@@ -482,7 +483,7 @@ void sge::Renderer::SubmitManyRaw(
     sge::hash_fnv1a(dynamicBindingsHash, dynamicBindings);
 
     uint64_t scissorHash = sge::HASH_INIT;
-    sge::hash_fnv1a(scissorHash, std::span<const sge::IRect>{&scissorBounds, 1});
+    sge::hash_fnv1a(scissorHash, sge::as_single(scissorBounds));
 
     BatchKey batchKey {
         .mesh = std::move(mesh),
@@ -661,8 +662,6 @@ void sge::Renderer::EndPass() {
         instanceData.totalInstanceCount = 0;
     }
 
-    m_batch_submissions.clear();
-
 #if SGE_IMGUI_ENABLED
     if (ImGuiRenderer::IsActive()) {
         auto* drawData = ImGui::GetDrawData();
@@ -676,4 +675,90 @@ void sge::Renderer::EndPass() {
     m_command_buffer->EndRenderPass();
 
     OnPassEnded();
+
+    m_batch_submissions.clear();
+}
+
+void* sge::Renderer::BeginInstances(Ref<Mesh> mesh, Ref<Material> material, size_t instanceSize, uint32_t instanceCount) {
+    if (instanceCount == 0) return nullptr;
+
+    auto pipelineKey = PipelineKey { .meshHash = mesh->GetLayoutHash(), .materialHash = material->GetStateHash() };
+    auto& instanceData = MapFind(pipelineKey, m_instance_data_map, m_instance_datas);
+
+    if (!instanceData.mesh)
+        instanceData.mesh = mesh;
+
+    const size_t instanceByteSize = static_cast<size_t>(instanceCount) * instanceSize;
+
+    size_t instanceOffset = static_cast<size_t>(-1);
+
+    if (instanceByteSize > 0) {
+        instanceOffset = instanceData.totalInstanceCount;
+
+        auto& d = instanceData;
+        if (d.instanceBufferPool.GetStride() == 0) {
+            LLGL::BufferDescriptor desc;
+            {
+                desc.bindFlags = LLGL::BindFlags::VertexBuffer;
+                desc.size = 0;
+                desc.stride = instanceSize;
+                desc.miscFlags = LLGL::MiscFlags::DynamicUsage | LLGL::MiscFlags::NoInitialData;
+                if (m_context->Backend() != sge::RenderBackend::D3D11)
+                    desc.cpuAccessFlags = LLGL::CPUAccessFlags::Write;
+            }
+            d.instanceBufferPool = BufferPool(*m_context, desc);
+        }
+        d.totalInstanceCount += instanceCount;
+
+        if (d.instanceBufferPool.Reserve(*m_context, instanceByteSize)) {
+            SGE_ASSERT(d.instanceBufferPool.Get() != nullptr);
+            d.vertexBufferArray = m_context->CreateBufferArray({ d.mesh->GetVertexBuffer().Get(), d.instanceBufferPool.Get() });
+        }
+    }
+
+    BatchKey batchKey {
+        .mesh = mesh,
+        .material = material,
+        .dynamicBindingsHash = 0,
+        .scissorHash = 0
+    };
+
+    auto& batch = m_mesh_batches[batchKey];
+
+    if (!batch.mesh)
+        batch.mesh = std::move(mesh);
+
+    if (!batch.material)
+        batch.material = std::move(material);
+
+    m_batch_submissions.push_back(MeshBatchSubmission {
+        .batch = &batch,
+        .instanceOffset = instanceOffset,
+        .instanceCount = instanceCount,
+    });
+
+    LLGL::Buffer& buffer = *instanceData.instanceBufferPool.Get();
+
+    uint8_t* dst = nullptr;
+    {
+        ZoneScopedN("Map");
+        dst = static_cast<uint8_t*>(m_context->GetLLGLContext()->MapBuffer(buffer, LLGL::CPUAccess::WriteDiscard));
+    }
+    SGE_ASSERT_M(dst != nullptr, "buffer mapping has failed.");
+
+    m_mapped_buffers.push_back(&buffer);
+
+    return dst + instanceOffset * instanceSize;
+}
+
+void sge::Renderer::EndInstances() {
+    if (m_mapped_buffers.empty()) return;
+
+    LLGL::Buffer* buffer = m_mapped_buffers.back();
+    m_mapped_buffers.pop_back();
+
+    {
+        ZoneScopedN("Unmap");
+        m_context->GetLLGLContext()->UnmapBuffer(*buffer);
+    }
 }
