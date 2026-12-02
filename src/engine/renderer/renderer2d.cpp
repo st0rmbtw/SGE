@@ -117,7 +117,7 @@ void sge::Renderer2D::SubmitBatch(std::shared_ptr<IBatch> batch) {
 
         internal::SortScratch& scratch = m_scratch_pool[m_scratch_used++];
         scratch.runs.resize(n);
-        scratch.instances.resize(n * instanceStride);
+        scratch.instances.resize(batch->GetInstanceCount() * instanceStride);
 
         // Gather: sequential writes
         uint8_t* dst = scratch.instances.data();
